@@ -22,7 +22,7 @@ upload:
 	twine upload dist/*
 
 check:
-	python temp.py
+	echo "just a test"
 	ruff format --check
 	ruff check
 
