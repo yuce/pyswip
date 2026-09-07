@@ -11,6 +11,7 @@ from pyswip import (
     PL_retry,
     PL_FA_NONDETERMINISTIC,
     Variable,
+    Functor,
 )
 
 
@@ -31,6 +32,18 @@ class MyTestCase(unittest.TestCase):
             self.assertTrue(
                 {"X": name} in result, "Expected result  X:{} not present".format(name)
             )
+
+    def test_unify_compound_term(self):
+        """
+        Functor.__call__ returns a Term, but Variable could not be unified
+        with one, so a foreign predicate had no way to return a compound term.
+        """
+
+        def return_term(t):
+            return t.unify(Functor("g", 1)(1))
+
+        Prolog.register_foreign(return_term, arity=1)
+        self.assertEqual([{"X": "g(1)"}], list(Prolog.query("return_term(X)")))
 
     def test_deterministic_foreign_automatic_arity(self):
         def hello(t):
