@@ -40,6 +40,15 @@ class TestProlog(unittest.TestCase):
     Unit tests for prolog module (contains only Prolog class).
     """
 
+    def test_unify_with_non_object_argument(self):
+        """
+        The handler for =/2 read the value of both arguments, but only
+        recovered when the second one had none, so a term such as 1 = 1
+        raised an AttributeError instead of being returned.
+        """
+        self.assertEqual([{"X": ["=(1, 1)"]}], list(Prolog.query("X = [(1 = 1)]")))
+        self.assertEqual([{"X": {"a": 1}}], list(Prolog.query("X = (a = 1)")))
+
     def test_nested_queries(self):
         """
         SWI-Prolog cannot have nested queries called by the foreign function
