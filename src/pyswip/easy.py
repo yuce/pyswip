@@ -37,6 +37,7 @@ from pyswip.core import (
     PL_unify_bool,
     PL_unify_float,
     PL_unify_list,
+    PL_unify,
     PL_unify_nil,
     PL_term_type,
     PL_put_term,
@@ -256,6 +257,11 @@ class Variable:
             fun = PL_unify_float
         elif type(value) == list:
             fun = PL_unify_list
+        elif isinstance(value, Term):
+            ref = PL_new_term_ref()
+            putTerm(ref, value)
+            value = ref
+            fun = PL_unify
         else:
             raise TypeError(
                 "Cannot unify {} with value {} due to the value unknown type {}".format(
