@@ -398,12 +398,16 @@ class Functor(object):
         return self.handle
 
 
+def _term_value(value):
+    try:
+        return value.value
+    except AttributeError:
+        return value
+
+
 def _unifier(arity, *args):
     assert arity == 2
-    try:
-        return {args[0].value: args[1].value}
-    except AttributeError:
-        return {args[0].value: args[1]}
+    return {_term_value(args[0]): _term_value(args[1])}
 
 
 _unify = Functor("=", 2)
