@@ -1022,15 +1022,15 @@ PL_unify_string_chars.restype = c_void_p
 
 PL_foreign_control = _lib.PL_foreign_control
 PL_foreign_control.argtypes = [control_t]
-PL_foreign_control.restypes = c_int
+PL_foreign_control.restype = c_int
 
 PL_foreign_context_address = _lib.PL_foreign_context_address
 PL_foreign_context_address.argtypes = [control_t]
-PL_foreign_context_address.restypes = c_void_p
+PL_foreign_context_address.restype = c_void_p
 
 PL_retry_address = _lib._PL_retry_address
 PL_retry_address.argtypes = [c_void_p]
-PL_retry_address.restypes = foreign_t
+PL_retry_address.restype = foreign_t
 
 PL_unify = _lib.PL_unify
 PL_unify.restype = c_int
