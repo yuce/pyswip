@@ -5,6 +5,7 @@ from fractions import Fraction
 import pytest
 
 from pyswip import Functor, Prolog, Query, Variable, call, getBool, newModule
+from pyswip.core import PL_chars_to_term, PL_get_list, PL_get_nil, PL_new_term_refs
 
 
 INTEGERS = [0, -1, 2**31, 2**40, -(2**63), 2**63 - 1, 2**63, 2**70, -(2**70)]
@@ -80,3 +81,10 @@ def test_inner_query_keeps_outer_query():
     assert outer.nextSolution()
     assert x.value == 2
     outer.closeQuery()
+
+
+def test_false_from_c_is_false():
+    args = PL_new_term_refs(2)
+    PL_chars_to_term("[a|b]", args)
+    assert PL_get_list(args, args + 1, args)
+    assert not PL_get_nil(args)

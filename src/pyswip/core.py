@@ -31,6 +31,7 @@ from ctypes import (
     RTLD_GLOBAL,
     Structure,
     byref,
+    c_bool,
     c_char,
     c_char_p,
     c_double,
@@ -730,8 +731,12 @@ intptr_t = c_long
 ssize_t = intptr_t
 wint_t = c_uint
 buf_mark_t = c_uint_p
+# SWI-Prolog 9.3.11 changed many results from int to bool. A bool sets one byte
+# only, so to read it as an int can turn false into true.
+pl_bool_t = c_bool if PL_VERSION >= 90311 else c_int
 
 PL_initialise = _lib.PL_initialise
+PL_initialise.restype = pl_bool_t
 PL_initialise = check_strings(None, 1)(PL_initialise)
 
 PL_mark_string_buffers = _lib.PL_mark_string_buffers
@@ -775,17 +780,17 @@ PL_new_term_refs.restype = term_t
 
 PL_chars_to_term = _lib.PL_chars_to_term
 PL_chars_to_term.argtypes = [c_char_p, term_t]
-PL_chars_to_term.restype = c_int
+PL_chars_to_term.restype = pl_bool_t
 
 PL_chars_to_term = check_strings(0, None)(PL_chars_to_term)
 
 PL_call = _lib.PL_call
 PL_call.argtypes = [term_t, module_t]
-PL_call.restype = c_int
+PL_call.restype = pl_bool_t
 
 PL_call_predicate = _lib.PL_call_predicate
 PL_call_predicate.argtypes = [module_t, c_int, predicate_t, term_t]
-PL_call_predicate.restype = c_int
+PL_call_predicate.restype = pl_bool_t
 
 PL_discard_foreign_frame = _lib.PL_discard_foreign_frame
 PL_discard_foreign_frame.argtypes = [fid_t]
@@ -793,11 +798,11 @@ PL_discard_foreign_frame.restype = None
 
 PL_put_chars = _lib.PL_put_chars
 PL_put_chars.argtypes = [term_t, c_int, c_size_t, c_char_p]
-PL_put_chars.restype = c_int
+PL_put_chars.restype = pl_bool_t
 
 PL_put_list_chars = _lib.PL_put_list_chars
 PL_put_list_chars.argtypes = [term_t, c_char_p]
-PL_put_list_chars.restype = c_int
+PL_put_list_chars.restype = pl_bool_t
 
 PL_put_list_chars = check_strings(1, None)(PL_put_list_chars)
 
@@ -825,72 +830,73 @@ PL_functor_arity.restype = c_int
 # PL_EXPORT(int)         PL_get_atom(term_t t, atom_t *a);
 PL_get_atom = _lib.PL_get_atom
 PL_get_atom.argtypes = [term_t, POINTER(atom_t)]
-PL_get_atom.restype = c_int
+PL_get_atom.restype = pl_bool_t
 
 # PL_EXPORT(int)         PL_get_bool(term_t t, int *value);
 PL_get_bool = _lib.PL_get_bool
 PL_get_bool.argtypes = [term_t, POINTER(c_int)]
-PL_get_bool.restype = c_int
+PL_get_bool.restype = pl_bool_t
 
 # PL_EXPORT(int)         PL_get_atom_chars(term_t t, char **a);
 PL_get_atom_chars = _lib.PL_get_atom_chars  # FIXME
 PL_get_atom_chars.argtypes = [term_t, POINTER(c_char_p)]
-PL_get_atom_chars.restype = c_int
+PL_get_atom_chars.restype = pl_bool_t
 
 PL_get_atom_chars = check_strings(None, 1)(PL_get_atom_chars)
 
 PL_get_string_chars = _lib.PL_get_string
 PL_get_string_chars.argtypes = [term_t, POINTER(c_char_p), c_int_p]
+PL_get_string_chars.restype = pl_bool_t
 
 PL_get_chars = _lib.PL_get_chars  # FIXME:
 PL_get_chars.argtypes = [term_t, POINTER(c_char_p), c_uint]
-PL_get_chars.restype = c_int
+PL_get_chars.restype = pl_bool_t
 
 PL_get_chars = check_strings(None, 1)(PL_get_chars)
 
 PL_get_integer = _lib.PL_get_integer
 PL_get_integer.argtypes = [term_t, POINTER(c_int)]
-PL_get_integer.restype = c_int
+PL_get_integer.restype = pl_bool_t
 
 PL_get_long = _lib.PL_get_long
 PL_get_long.argtypes = [term_t, POINTER(c_long)]
-PL_get_long.restype = c_int
+PL_get_long.restype = pl_bool_t
 
 PL_get_int64 = _lib.PL_get_int64
 PL_get_int64.argtypes = [term_t, POINTER(c_int64)]
-PL_get_int64.restype = c_int
+PL_get_int64.restype = pl_bool_t
 
 PL_get_float = _lib.PL_get_float
 PL_get_float.argtypes = [term_t, c_double_p]
-PL_get_float.restype = c_int
+PL_get_float.restype = pl_bool_t
 
 PL_get_functor = _lib.PL_get_functor
 PL_get_functor.argtypes = [term_t, POINTER(functor_t)]
-PL_get_functor.restype = c_int
+PL_get_functor.restype = pl_bool_t
 
 PL_get_name_arity = _lib.PL_get_name_arity
 PL_get_name_arity.argtypes = [term_t, POINTER(atom_t), POINTER(c_int)]
-PL_get_name_arity.restype = c_int
+PL_get_name_arity.restype = pl_bool_t
 
 PL_get_arg = _lib.PL_get_arg
 PL_get_arg.argtypes = [c_int, term_t, term_t]
-PL_get_arg.restype = c_int
+PL_get_arg.restype = pl_bool_t
 
 PL_get_head = _lib.PL_get_head
 PL_get_head.argtypes = [term_t, term_t]
-PL_get_head.restype = c_int
+PL_get_head.restype = pl_bool_t
 
 PL_get_tail = _lib.PL_get_tail
 PL_get_tail.argtypes = [term_t, term_t]
-PL_get_tail.restype = c_int
+PL_get_tail.restype = pl_bool_t
 
 PL_get_nil = _lib.PL_get_nil
 PL_get_nil.argtypes = [term_t]
-PL_get_nil.restype = c_int
+PL_get_nil.restype = pl_bool_t
 
 PL_put_atom_chars = _lib.PL_put_atom_chars
 PL_put_atom_chars.argtypes = [term_t, c_char_p]
-PL_put_atom_chars.restype = c_int
+PL_put_atom_chars.restype = pl_bool_t
 
 PL_put_atom_chars = check_strings(1, None)(PL_put_atom_chars)
 
@@ -926,7 +932,7 @@ PL_copy_term_ref.restype = term_t
 
 PL_get_list = _lib.PL_get_list
 PL_get_list.argtypes = [term_t, term_t, term_t]
-PL_get_list.restype = c_int
+PL_get_list.restype = pl_bool_t
 
 PL_get_chars = _lib.PL_get_chars  # FIXME
 
@@ -940,46 +946,46 @@ PL_cut_query.restype = None
 
 PL_halt = _lib.PL_halt
 PL_halt.argtypes = [c_int]
-PL_halt.restype = None
+PL_halt.restype = pl_bool_t
 
 PL_cleanup = _lib.PL_cleanup
 PL_cleanup.restype = c_int
 
 PL_unify_integer = _lib.PL_unify_integer
 PL_unify_integer.argtypes = [term_t, c_ssize_t]
-PL_unify_integer.restype = c_int
+PL_unify_integer.restype = pl_bool_t
 
 PL_unify_float = _lib.PL_unify_float
 PL_unify_float.argtypes = [term_t, c_double]
-PL_unify_float.restype = c_int
+PL_unify_float.restype = pl_bool_t
 
 PL_unify_bool = _lib.PL_unify_bool
 PL_unify_bool.argtypes = [term_t, c_int]
-PL_unify_bool.restype = c_int
+PL_unify_bool.restype = pl_bool_t
 
 PL_unify_list = _lib.PL_unify_list
 PL_unify_list.argtypes = [term_t, term_t, term_t]
-PL_unify_list.restype = c_int
+PL_unify_list.restype = pl_bool_t
 
 PL_unify_nil = _lib.PL_unify_nil
 PL_unify_nil.argtypes = [term_t]
-PL_unify_nil.restype = c_int
+PL_unify_nil.restype = pl_bool_t
 
 PL_unify_atom = _lib.PL_unify_atom
 PL_unify_atom.argtypes = [term_t, atom_t]
-PL_unify_atom.restype = c_int
+PL_unify_atom.restype = pl_bool_t
 
 PL_unify_atom_chars = _lib.PL_unify_atom_chars
 PL_unify_atom_chars.argtypes = [term_t, c_char_p]
-PL_unify_atom_chars.restype = c_int
+PL_unify_atom_chars.restype = pl_bool_t
 
 PL_unify_string_chars = _lib.PL_unify_string_chars
 PL_unify_string_chars.argtypes = [term_t, c_char_p]
-PL_unify_string_chars.restype = c_void_p
+PL_unify_string_chars.restype = pl_bool_t
 
 PL_unify_chars = _lib.PL_unify_chars
 PL_unify_chars.argtypes = [term_t, c_int, c_size_t, c_char_p]
-PL_unify_chars.restype = c_int
+PL_unify_chars.restype = pl_bool_t
 
 PL_foreign_control = _lib.PL_foreign_control
 PL_foreign_control.argtypes = [control_t]
@@ -995,13 +1001,13 @@ PL_retry_address.restypes = foreign_t
 
 PL_unify = _lib.PL_unify
 PL_unify.argtypes = [term_t, term_t]
-PL_unify.restype = c_int
+PL_unify.restype = pl_bool_t
 
 PL_succeed = 1
 
 PL_unify_arg = _lib.PL_unify_arg
 PL_unify_arg.argtypes = [c_int, term_t, term_t]
-PL_unify_arg.restype = c_int
+PL_unify_arg.restype = pl_bool_t
 
 # Verify types
 
@@ -1011,89 +1017,90 @@ PL_term_type.restype = c_int
 
 PL_is_variable = _lib.PL_is_variable
 PL_is_variable.argtypes = [term_t]
-PL_is_variable.restype = c_int
+PL_is_variable.restype = pl_bool_t
 
 PL_is_ground = _lib.PL_is_ground
 PL_is_ground.argtypes = [term_t]
-PL_is_ground.restype = c_int
+PL_is_ground.restype = pl_bool_t
 
 PL_is_atom = _lib.PL_is_atom
 PL_is_atom.argtypes = [term_t]
-PL_is_atom.restype = c_int
+PL_is_atom.restype = pl_bool_t
 
 PL_is_integer = _lib.PL_is_integer
 PL_is_integer.argtypes = [term_t]
-PL_is_integer.restype = c_int
+PL_is_integer.restype = pl_bool_t
 
 PL_is_string = _lib.PL_is_string
 PL_is_string.argtypes = [term_t]
-PL_is_string.restype = c_int
+PL_is_string.restype = pl_bool_t
 
 PL_is_float = _lib.PL_is_float
 PL_is_float.argtypes = [term_t]
-PL_is_float.restype = c_int
+PL_is_float.restype = pl_bool_t
 
 PL_is_compound = _lib.PL_is_compound
 PL_is_compound.argtypes = [term_t]
-PL_is_compound.restype = c_int
+PL_is_compound.restype = pl_bool_t
 
 PL_is_functor = _lib.PL_is_functor
 PL_is_functor.argtypes = [term_t, functor_t]
-PL_is_functor.restype = c_int
+PL_is_functor.restype = pl_bool_t
 
 PL_is_list = _lib.PL_is_list
 PL_is_list.argtypes = [term_t]
-PL_is_list.restype = c_int
+PL_is_list.restype = pl_bool_t
 
 PL_is_atomic = _lib.PL_is_atomic
 PL_is_atomic.argtypes = [term_t]
-PL_is_atomic.restype = c_int
+PL_is_atomic.restype = pl_bool_t
 
 PL_is_number = _lib.PL_is_number
 PL_is_number.argtypes = [term_t]
-PL_is_number.restype = c_int
+PL_is_number.restype = pl_bool_t
 
 PL_put_variable = _lib.PL_put_variable
 PL_put_variable.argtypes = [term_t]
-PL_put_variable.restype = None
+PL_put_variable.restype = pl_bool_t
 
 PL_put_integer = _lib.PL_put_integer
 PL_put_integer.argtypes = [term_t, c_long]
-PL_put_integer.restype = None
+PL_put_integer.restype = pl_bool_t
 
 PL_put_int64 = _lib.PL_put_int64
 PL_put_int64.argtypes = [term_t, c_int64]
-PL_put_int64.restype = c_int
+PL_put_int64.restype = pl_bool_t
 
 PL_put_float = _lib.PL_put_float
 PL_put_float.argtypes = [term_t, c_double]
-PL_put_float.restype = c_int
+PL_put_float.restype = pl_bool_t
 
 PL_put_functor = _lib.PL_put_functor
 PL_put_functor.argtypes = [term_t, functor_t]
-PL_put_functor.restype = None
+PL_put_functor.restype = pl_bool_t
 
 PL_put_list = _lib.PL_put_list
 PL_put_list.argtypes = [term_t]
-PL_put_list.restype = None
+PL_put_list.restype = pl_bool_t
 
 PL_put_nil = _lib.PL_put_nil
 PL_put_nil.argtypes = [term_t]
-PL_put_nil.restype = None
+PL_put_nil.restype = pl_bool_t
 
 PL_put_term = _lib.PL_put_term
 PL_put_term.argtypes = [term_t, term_t]
-PL_put_term.restype = None
+PL_put_term.restype = pl_bool_t
 
 PL_cons_functor = _lib.PL_cons_functor  # FIXME:
+PL_cons_functor.restype = pl_bool_t
 
 PL_cons_functor_v = _lib.PL_cons_functor_v
 PL_cons_functor_v.argtypes = [term_t, functor_t, term_t]
-PL_cons_functor_v.restype = None
+PL_cons_functor_v.restype = pl_bool_t
 
 PL_cons_list = _lib.PL_cons_list
 PL_cons_list.argtypes = [term_t, term_t, term_t]
-PL_cons_list.restype = None
+PL_cons_list.restype = pl_bool_t
 
 PL_exception = _lib.PL_exception
 PL_exception.argtypes = [qid_t]
@@ -1101,12 +1108,14 @@ PL_exception.restype = term_t
 
 PL_raise_exception = _lib.PL_raise_exception
 PL_raise_exception.argtypes = [term_t]
-PL_raise_exception.restype = c_int
+PL_raise_exception.restype = pl_bool_t
 
 PL_register_foreign = _lib.PL_register_foreign
+PL_register_foreign.restype = pl_bool_t
 PL_register_foreign = check_strings(0, None)(PL_register_foreign)
 
 PL_register_foreign_in_module = _lib.PL_register_foreign_in_module
+PL_register_foreign_in_module.restype = pl_bool_t
 PL_register_foreign_in_module = check_strings([0, 1], None)(
     PL_register_foreign_in_module
 )
@@ -1131,7 +1140,7 @@ PL_compare.restype = c_int
 
 PL_same_compound = _lib.PL_same_compound
 PL_same_compound.argtypes = [term_t, term_t]
-PL_same_compound.restype = c_int
+PL_same_compound.restype = pl_bool_t
 
 PL_record = _lib.PL_record
 PL_record.argtypes = [term_t]
@@ -1139,7 +1148,7 @@ PL_record.restype = record_t
 
 PL_recorded = _lib.PL_recorded
 PL_recorded.argtypes = [record_t, term_t]
-PL_recorded.restype = None
+PL_recorded.restype = pl_bool_t
 
 PL_erase = _lib.PL_erase
 PL_erase.argtypes = [record_t]
@@ -1150,6 +1159,7 @@ PL_new_module.argtypes = [atom_t]
 PL_new_module.restype = module_t
 
 PL_is_initialised = _lib.PL_is_initialised
+PL_is_initialised.restype = pl_bool_t
 
 PL_thread_self = _lib.PL_thread_self
 PL_thread_self.restype = c_int
@@ -1160,7 +1170,7 @@ PL_thread_attach_engine.restype = c_int
 
 PL_thread_destroy_engine = _lib.PL_thread_destroy_engine
 PL_thread_destroy_engine.argtypes = []
-PL_thread_destroy_engine.restype = c_int
+PL_thread_destroy_engine.restype = pl_bool_t
 
 
 class _mbstate_t_value(ctypes.Union):
@@ -1259,6 +1269,7 @@ Sclose.argtypes = [POINTER(IOSTREAM)]
 
 PL_unify_stream = _lib.PL_unify_stream
 PL_unify_stream.argtypes = [term_t, POINTER(IOSTREAM)]
+PL_unify_stream.restype = pl_bool_t
 
 
 # create an exit hook which captures the exit code for our cleanup function
