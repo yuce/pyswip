@@ -4,7 +4,7 @@ from fractions import Fraction
 
 import pytest
 
-from pyswip import Functor, Prolog, Variable, call, getBool
+from pyswip import Functor, Prolog, Query, Variable, call, getBool, newModule
 
 
 INTEGERS = [0, -1, 2**31, 2**40, -(2**63), 2**63 - 1, 2**63, 2**70, -(2**70)]
@@ -64,3 +64,19 @@ def test_get_bool(value):
 
 def test_float_argument():
     assert Functor.fromTerm(Functor("f", 1)(1.5)).args == [1.5]
+
+
+def test_inner_query_keeps_outer_query():
+    number = Functor("query_test_number", 1)
+    for i in (1, 2):
+        call(Functor("assertz", 1)(number(i)))
+    x, y = Variable(), Variable()
+    outer = Query(number(x))
+    assert outer.nextSolution()
+    # While a query is open, the default module is "system".
+    inner = Query(number(y), module=newModule("user"))
+    assert inner.nextSolution()
+    inner.closeQuery()
+    assert outer.nextSolution()
+    assert x.value == 2
+    outer.closeQuery()

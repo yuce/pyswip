@@ -764,7 +764,6 @@ def module(name: Union[str, Atom]) -> module_t:
 
 class Query(object):
     qid = None
-    fid = None
 
     def __init__(self, *terms, **kwargs):
         for key in kwargs:
@@ -780,21 +779,17 @@ class Query(object):
 
         f = Functor.fromTerm(t)
         p = PL_pred(f.handle, module)
-        Query.qid = PL_open_query(module, flags, p, f.a0)
+        self.qid = PL_open_query(module, flags, p, f.a0)
 
-    def nextSolution():
-        return PL_next_solution(Query.qid)
+    def nextSolution(self):
+        return PL_next_solution(self.qid)
 
-    nextSolution = staticmethod(nextSolution)
+    def cutQuery(self):
+        if self.qid is not None:
+            PL_cut_query(self.qid)
+            self.qid = None
 
-    def cutQuery():
-        PL_cut_query(Query.qid)
-
-    cutQuery = staticmethod(cutQuery)
-
-    def closeQuery():
-        if Query.qid is not None:
-            PL_close_query(Query.qid)
-            Query.qid = None
-
-    closeQuery = staticmethod(closeQuery)
+    def closeQuery(self):
+        if self.qid is not None:
+            PL_close_query(self.qid)
+            self.qid = None
