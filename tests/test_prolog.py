@@ -236,3 +236,15 @@ def test_exception_in_foreign_predicate():
         list(Prolog.query("python_error_test(1)"))
     query = "catch(python_error_test(1), error(python_error(T, _), _), true)"
     assert list(Prolog.query(query))[0]["T"] == "ValueError"
+
+
+def test_thread_releases_engine():
+    def thread_count():
+        query = "findall(T, thread_property(T, status(_)), L), length(L, N)"
+        return list(Prolog.query(query))[0]["N"]
+
+    before = thread_count()
+    for _ in range(10):
+        with ThreadPoolExecutor(1) as pool:
+            pool.submit(lambda: list(Prolog.query("true"))).result()
+    assert thread_count() <= before + 1  # Prolog can start its own gc thread

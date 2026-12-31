@@ -1158,6 +1158,10 @@ PL_thread_attach_engine = _lib.PL_thread_attach_engine
 PL_thread_attach_engine.argtypes = [c_void_p]
 PL_thread_attach_engine.restype = c_int
 
+PL_thread_destroy_engine = _lib.PL_thread_destroy_engine
+PL_thread_destroy_engine.argtypes = []
+PL_thread_destroy_engine.restype = c_int
+
 
 class _mbstate_t_value(ctypes.Union):
     _fields_ = [("__wch", wint_t), ("__wchb", c_char * 4)]

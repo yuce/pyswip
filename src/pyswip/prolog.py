@@ -28,6 +28,7 @@ import threading
 from typing import Union, Generator, Callable, Optional, Tuple
 from pathlib import Path
 
+from pyswip import core
 from pyswip.utils import resolve_path
 from pyswip.core import (
     SWI_HOME_DIR,
@@ -53,6 +54,7 @@ from pyswip.core import (
     PL_cut_query,
     PL_thread_self,
     PL_thread_attach_engine,
+    PL_thread_destroy_engine,
     PL_register_foreign_in_module,
 )
 
@@ -126,12 +128,27 @@ from pyswip.easy import (  # noqa: E402
 )
 
 
+class _ThreadEngine:
+    """Releases the Prolog engine of a thread when the thread ends.
+
+    Python drops the thread-local values of a thread in that same thread.
+    """
+
+    def __init__(self):
+        self.thread_id = threading.get_ident()
+
+    def __del__(self):
+        if self.thread_id == threading.get_ident() and not core._isCleaned:
+            PL_thread_destroy_engine()
+
+
 class Prolog:
     """Provides the entry point for the Prolog interface"""
 
     # We keep track of open queries to avoid nested queries.
     # Each thread has its own Prolog engine, so each thread has its own flag.
     _open_query = threading.local()
+    _engine = threading.local()
 
     class _QueryWrapper(object):
         def __call__(self, query, maxresult, catcherrors, normalize):
@@ -201,6 +218,8 @@ class Prolog:
         pengine_id = PL_thread_self()
         if pengine_id == -1:
             pengine_id = PL_thread_attach_engine(None)
+            if pengine_id > 0:
+                cls._engine.value = _ThreadEngine()
         if pengine_id == -1:
             raise PrologError("Unable to attach new Prolog engine to the thread")
         elif pengine_id == -2:
