@@ -54,6 +54,7 @@ Other types are converted to strings using the ``str`` function.
 
 
 The placeholders are set using ``%p``.
+Quotes, backslashes and line breaks in strings and atoms are escaped, so do not escape them yourself.
 
 Example:
 

@@ -65,6 +65,8 @@ __all__ = "PrologError", "NestedQueryError", "Prolog"
 
 
 RE_PLACEHOLDER = re.compile(r"%p")
+QUOTE_ATOM = "'"
+QUOTE_STRING = '"'
 
 
 class PrologError(Exception):
@@ -392,7 +394,8 @@ class Prolog:
         path = resolve_path(path, relative_to)
         next(
             cls.query(
-                path.as_posix().join(["consult('", "')"]), catcherrors=catcherrors
+                f"consult({quote_prolog(path.as_posix(), QUOTE_ATOM)})",
+                catcherrors=catcherrors,
             )
         )
 
@@ -526,15 +529,19 @@ def normalize_values(values):
     return values
 
 
+def quote_prolog(text: str, quote: str) -> str:
+    text = text.replace("\\", "\\\\").replace(quote, "\\" + quote)
+    return quote + text.replace("\n", "\\n") + quote
+
+
 def make_prolog_str(value) -> str:
     if isinstance(value, str):
-        return f'"{value}"'
+        return quote_prolog(value, QUOTE_STRING)
     elif isinstance(value, list):
         inner = ",".join(make_prolog_str(v) for v in value)
         return f"[{inner}]"
     elif isinstance(value, Atom):
-        # TODO: escape atom nome
-        return f"'{value.chars}'"
+        return quote_prolog(value.value, QUOTE_ATOM)
     elif isinstance(value, Variable):
         # TODO: escape variable name
         return value.chars

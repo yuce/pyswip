@@ -164,3 +164,18 @@ def test_atoms_are_released():
     for i in range(1000):
         list(Prolog.query(f"X = atom_release_test_{i}"))
     assert atom_count() - before < 100
+
+
+@pytest.mark.parametrize(
+    "text", ['say "hi"', "it's", "C:\\new", "a\nb", 'a", Y = "injected', "\\"]
+)
+def test_placeholder_escapes_text(text):
+    assert list(Prolog.query("X = %p", text)) == [{"X": text.encode()}]
+    assert list(Prolog.query("X = %p", Atom(text))) == [{"X": text}]
+
+
+def test_consult_path_with_quote(tmp_path):
+    path = tmp_path / "it's.pl"
+    path.write_text("consult_quote_test(1).")
+    Prolog.consult(path)
+    assert list(Prolog.query("consult_quote_test(X)")) == [{"X": 1}]
