@@ -1,5 +1,7 @@
 """Tests the conversion of values and the pythonic interface."""
 
+from fractions import Fraction
+
 import pytest
 
 from pyswip import Functor, Prolog, Variable, call
@@ -27,3 +29,12 @@ def test_non_ascii_text_keeps_its_value():
     assert term.args[0].value == text
     call(Functor("assertz", 1)(Functor(text, 1)(1)))
     assert list(Prolog.query(f"'{text}'(X)")) == [{"X": 1}]
+
+
+def test_rational():
+    assert list(Prolog.query("X is 1r3")) == [{"X": Fraction(1, 3)}]
+    assert list(Prolog.query("X is -7r2")) == [{"X": Fraction(-7, 2)}]
+
+
+def test_blob():
+    assert "stream" in list(Prolog.query("current_output(X)"))[0]["X"]

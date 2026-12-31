@@ -20,6 +20,7 @@
 
 import inspect
 import traceback
+from fractions import Fraction
 from typing import Union, Callable, Optional
 
 from pyswip import core
@@ -78,6 +79,8 @@ from pyswip.core import (
     PL_STRING,
     PL_INTEGER,
     PL_FLOAT,
+    PL_RATIONAL,
+    PL_BLOB,
     PL_Q_NODEBUG,
     PL_Q_CATCH_EXCEPTION,
     PL_FA_NONDETERMINISTIC,
@@ -87,6 +90,8 @@ from pyswip.core import (
     CVT_ATOM,
     CVT_STRING,
     CVT_INTEGER,
+    CVT_RATIONAL,
+    CVT_WRITE,
     CFUNCTYPE,
     cast,
     c_size_t,
@@ -511,6 +516,25 @@ def getFloat(t):
         raise InvalidTypeError("float")
 
 
+def getRational(t):
+    """If t is a rational number, return it, otherwise raise InvalidTypeError."""
+    s = c_char_p()
+    if PL_get_chars(t, byref(s), CVT_RATIONAL):
+        return Fraction(s.value.decode().replace("r", "/"))
+    else:
+        raise InvalidTypeError("rational")
+
+
+def getBlob(t):
+    """If t is a blob, such as a stream, return it as an atom, otherwise raise InvalidTypeError."""
+    a = atom_t()
+    s = c_char_p()
+    if PL_get_atom(t, byref(a)) and PL_get_chars(t, byref(s), CVT_WRITE | REP_UTF8):
+        return Atom(a.value, s.value)
+    else:
+        raise InvalidTypeError("blob")
+
+
 def getString(t):
     """If t is of type string, return it, otherwise raise InvalidTypeError."""
     s = c_char_p()
@@ -527,6 +551,8 @@ def getTerm(t):
         p = PL_term_type(t)
         if p < PL_TERM:
             res = _getterm_router[p](t)
+        elif p == PL_BLOB:
+            res = getBlob(t)
         elif PL_is_list(t):
             res = getList(t)
         elif p == PL_DICT:
@@ -596,6 +622,7 @@ _getterm_router = {
     PL_STRING: getString,
     PL_INTEGER: getInteger,
     PL_FLOAT: getFloat,
+    PL_RATIONAL: getRational,
     PL_TERM: getTerm,
 }
 
