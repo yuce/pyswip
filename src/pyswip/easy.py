@@ -20,6 +20,18 @@
 
 import inspect
 import traceback
+from ctypes import (
+    CFUNCTYPE,
+    byref,
+    c_char_p,
+    c_double,
+    c_int,
+    c_int64,
+    c_size_t,
+    c_void_p,
+    cast,
+    create_string_buffer,
+)
 from fractions import Fraction
 from typing import Union, Callable, Optional
 
@@ -93,18 +105,8 @@ from pyswip.core import (
     CVT_INTEGER,
     CVT_RATIONAL,
     CVT_WRITE,
-    CFUNCTYPE,
-    cast,
-    c_size_t,
-    byref,
-    c_void_p,
     atom_t,
-    create_string_buffer,
-    c_char_p,
     functor_t,
-    c_int,
-    c_int64,
-    c_double,
     foreign_t,
     term_t,
     control_t,

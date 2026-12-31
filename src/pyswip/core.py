@@ -19,11 +19,31 @@
 # SOFTWARE.
 
 import atexit
+import ctypes
 import glob
 import os
 import sys
 from contextlib import contextmanager
-from ctypes import *
+from ctypes import (
+    CDLL,
+    CFUNCTYPE,
+    POINTER,
+    RTLD_GLOBAL,
+    Structure,
+    byref,
+    c_char,
+    c_char_p,
+    c_double,
+    c_int,
+    c_int64,
+    c_long,
+    c_size_t,
+    c_ssize_t,
+    c_uint,
+    c_void_p,
+    c_wchar,
+    c_wchar_p,
+)
 from ctypes.util import find_library
 from subprocess import Popen, PIPE
 from typing import Tuple
@@ -543,103 +563,60 @@ c_uint_p = c_void_p
 # /* PL_unify_term( arguments */
 
 
-if PL_VERSION < 80200:
-    # constants (from SWI-Prolog.h)
-    # PL_unify_term() arguments
-    PL_VARIABLE = 1  # nothing
-    PL_ATOM = 2  # const char
-    PL_INTEGER = 3  # int
-    PL_FLOAT = 4  # double
-    PL_STRING = 5  # const char *
-    PL_TERM = 6  #
-    # PL_unify_term()
-    PL_FUNCTOR = 10  # functor_t, arg ...
-    PL_LIST = 11  # length, arg ...
-    PL_CHARS = 12  # const char *
-    PL_POINTER = 13  # void *
-    #               /* PlArg::PlArg(text, type) */
-    # define PL_CODE_LIST     (14)       /* [ascii...] */
-    # define PL_CHAR_LIST     (15)       /* [h,e,l,l,o] */
-    # define PL_BOOL      (16)       /* PL_set_feature() */
-    # define PL_FUNCTOR_CHARS (17)       /* PL_unify_term() */
-    # define _PL_PREDICATE_INDICATOR (18)    /* predicate_t (Procedure) */
-    # define PL_SHORT     (19)       /* short */
-    # define PL_INT       (20)       /* int */
-    # define PL_LONG      (21)       /* long */
-    # define PL_DOUBLE    (22)       /* double */
-    # define PL_NCHARS    (23)       /* unsigned, const char * */
-    # define PL_UTF8_CHARS    (24)       /* const char * */
-    # define PL_UTF8_STRING   (25)       /* const char * */
-    # define PL_INT64     (26)       /* int64_t */
-    # define PL_NUTF8_CHARS   (27)       /* unsigned, const char * */
-    # define PL_NUTF8_CODES   (29)       /* unsigned, const char * */
-    # define PL_NUTF8_STRING  (30)       /* unsigned, const char * */
-    # define PL_NWCHARS   (31)       /* unsigned, const wchar_t * */
-    # define PL_NWCODES   (32)       /* unsigned, const wchar_t * */
-    # define PL_NWSTRING  (33)       /* unsigned, const wchar_t * */
-    # define PL_MBCHARS   (34)       /* const char * */
-    # define PL_MBCODES   (35)       /* const char * */
-    # define PL_MBSTRING  (36)       /* const char * */
+PL_VARIABLE = 1  # nothing
+PL_ATOM = 2  # const char *
+PL_INTEGER = 3  # int
+PL_RATIONAL = 4  # rational number
+PL_FLOAT = 5  # double
+PL_STRING = 6  # const char *
+PL_TERM = 7
 
-    REP_ISO_LATIN_1 = 0x0000  # output representation
-    REP_UTF8 = 0x1000
-    REP_MB = 0x2000
+PL_NIL = 8  # The constant []
+PL_BLOB = 9  # non-atom blob
+PL_LIST_PAIR = 10  # [_|_] term
 
-else:
-    PL_VARIABLE = 1  # nothing
-    PL_ATOM = 2  # const char *
-    PL_INTEGER = 3  # int
-    PL_RATIONAL = 4  # rational number
-    PL_FLOAT = 5  # double
-    PL_STRING = 6  # const char *
-    PL_TERM = 7
+# # PL_unify_term(
+PL_FUNCTOR = 11  # functor_t, arg ...
+PL_LIST = 12  # length, arg ...
+PL_CHARS = 13  # const char *
+PL_POINTER = 14  # void *
+# PlArg::PlArg(text, type
+PL_CODE_LIST = 15  # [ascii...]
+PL_CHAR_LIST = 16  # [h,e,l,l,o]
+PL_BOOL = 17  # PL_set_prolog_flag(
+PL_FUNCTOR_CHARS = 18  # PL_unify_term(
+_PL_PREDICATE_INDICATOR = 19  # predicate_t= Procedure
+PL_SHORT = 20  # short
+PL_INT = 21  # int
+PL_LONG = 22  # long
+PL_DOUBLE = 23  # double
+PL_NCHARS = 24  # size_t, const char *
+PL_UTF8_CHARS = 25  # const char *
+PL_UTF8_STRING = 26  # const char *
+PL_INT64 = 27  # int64_t
+PL_NUTF8_CHARS = 28  # size_t, const char *
+PL_NUTF8_CODES = 29  # size_t, const char *
+PL_NUTF8_STRING = 30  # size_t, const char *
+PL_NWCHARS = 31  # size_t, const wchar_t *
+PL_NWCODES = 32  # size_t, const wchar_t *
+PL_NWSTRING = 33  # size_t, const wchar_t *
+PL_MBCHARS = 34  # const char *
+PL_MBCODES = 35  # const char *
+PL_MBSTRING = 36  # const char *
+PL_INTPTR = 37  # intptr_t
+PL_CHAR = 38  # int
+PL_CODE = 39  # int
+PL_BYTE = 40  # int
+# PL_skip_list(
+PL_PARTIAL_LIST = 41  # a partial list
+PL_CYCLIC_TERM = 42  # a cyclic list/term
+PL_NOT_A_LIST = 43  # Object is not a list
+# dicts
+PL_DICT = 44
 
-    PL_NIL = 8  # The constant []
-    PL_BLOB = 9  # non-atom blob
-    PL_LIST_PAIR = 10  # [_|_] term
-
-    # # PL_unify_term(
-    PL_FUNCTOR = 11  # functor_t, arg ...
-    PL_LIST = 12  # length, arg ...
-    PL_CHARS = 13  # const char *
-    PL_POINTER = 14  # void *
-    # PlArg::PlArg(text, type
-    PL_CODE_LIST = 15  # [ascii...]
-    PL_CHAR_LIST = 16  # [h,e,l,l,o]
-    PL_BOOL = 17  # PL_set_prolog_flag(
-    PL_FUNCTOR_CHARS = 18  # PL_unify_term(
-    _PL_PREDICATE_INDICATOR = 19  # predicate_t= Procedure
-    PL_SHORT = 20  # short
-    PL_INT = 21  # int
-    PL_LONG = 22  # long
-    PL_DOUBLE = 23  # double
-    PL_NCHARS = 24  # size_t, const char *
-    PL_UTF8_CHARS = 25  # const char *
-    PL_UTF8_STRING = 26  # const char *
-    PL_INT64 = 27  # int64_t
-    PL_NUTF8_CHARS = 28  # size_t, const char *
-    PL_NUTF8_CODES = 29  # size_t, const char *
-    PL_NUTF8_STRING = 30  # size_t, const char *
-    PL_NWCHARS = 31  # size_t, const wchar_t *
-    PL_NWCODES = 32  # size_t, const wchar_t *
-    PL_NWSTRING = 33  # size_t, const wchar_t *
-    PL_MBCHARS = 34  # const char *
-    PL_MBCODES = 35  # const char *
-    PL_MBSTRING = 36  # const char *
-    PL_INTPTR = 37  # intptr_t
-    PL_CHAR = 38  # int
-    PL_CODE = 39  # int
-    PL_BYTE = 40  # int
-    # PL_skip_list(
-    PL_PARTIAL_LIST = 41  # a partial list
-    PL_CYCLIC_TERM = 42  # a cyclic list/term
-    PL_NOT_A_LIST = 43  # Object is not a list
-    # dicts
-    PL_DICT = 44
-
-    REP_ISO_LATIN_1 = 0x0000  # output representation
-    REP_UTF8 = 0x00100000
-    REP_MB = 0x00200000
+REP_ISO_LATIN_1 = 0x0000  # output representation
+REP_UTF8 = 0x00100000
+REP_MB = 0x00200000
 
 #       /********************************
 #       * NON-DETERMINISTIC CALL/RETURN *
@@ -689,48 +666,28 @@ PL_Q_DETERMINISTIC = 0x20  # call was deterministic
 #        *      CHAR BUFFERS    *
 #        *******************************/
 
-# Changed in 8.1.22
-if PL_VERSION < 80122:
-    CVT_ATOM = 0x0001
-    CVT_STRING = 0x0002
-    CVT_LIST = 0x0004
-    CVT_INTEGER = 0x0008
-    CVT_FLOAT = 0x0010
-    CVT_VARIABLE = 0x0020
-    CVT_NUMBER = CVT_INTEGER | CVT_FLOAT
-    CVT_ATOMIC = CVT_NUMBER | CVT_ATOM | CVT_STRING
-    CVT_WRITE = 0x0040  # as of version 3.2.10
-    CVT_ALL = CVT_ATOMIC | CVT_LIST
-    CVT_MASK = 0x00FF
+CVT_ATOM = 0x00000001
+CVT_STRING = 0x00000002
+CVT_LIST = 0x00000004
+CVT_INTEGER = 0x00000008
+CVT_RATIONAL = 0x00000010
+CVT_FLOAT = 0x00000020
+CVT_VARIABLE = 0x00000040
+CVT_NUMBER = CVT_RATIONAL | CVT_FLOAT
+CVT_ATOMIC = CVT_NUMBER | CVT_ATOM | CVT_STRING
+CVT_WRITE = 0x00000080
+CVT_WRITE_CANONICAL = 0x00000080
+CVT_WRITEQ = 0x000000C0
+CVT_ALL = CVT_ATOMIC | CVT_LIST
+CVT_MASK = 0x00000FFF
 
-    BUF_DISCARDABLE = 0x0000
-    BUF_RING = 0x0100
-    BUF_MALLOC = 0x0200
+BUF_DISCARDABLE = 0x00000000
+BUF_STACK = 0x00010000
+BUF_RING = BUF_STACK
+BUF_MALLOC = 0x00020000
+BUF_ALLOW_STACK = 0x00040000
 
-    CVT_EXCEPTION = 0x10000  # throw exception on error
-else:
-    CVT_ATOM = 0x00000001
-    CVT_STRING = 0x00000002
-    CVT_LIST = 0x00000004
-    CVT_INTEGER = 0x00000008
-    CVT_RATIONAL = 0x00000010
-    CVT_FLOAT = 0x00000020
-    CVT_VARIABLE = 0x00000040
-    CVT_NUMBER = CVT_RATIONAL | CVT_FLOAT
-    CVT_ATOMIC = CVT_NUMBER | CVT_ATOM | CVT_STRING
-    CVT_WRITE = 0x00000080
-    CVT_WRITE_CANONICAL = 0x00000080
-    CVT_WRITEQ = 0x000000C0
-    CVT_ALL = CVT_ATOMIC | CVT_LIST
-    CVT_MASK = 0x00000FFF
-
-    BUF_DISCARDABLE = 0x00000000
-    BUF_STACK = 0x00010000
-    BUF_RING = BUF_STACK
-    BUF_MALLOC = 0x00020000
-    BUF_ALLOW_STACK = 0x00040000
-
-    CVT_EXCEPTION = 0x00001000  # throw exception on error
+CVT_EXCEPTION = 0x00001000  # throw exception on error
 
 argv = list_to_bytes_list(sys.argv + [None])
 argc = len(sys.argv)
@@ -1194,10 +1151,6 @@ PL_new_module.restype = module_t
 
 PL_is_initialised = _lib.PL_is_initialised
 
-intptr_t = c_long
-ssize_t = intptr_t
-wint_t = c_uint
-
 PL_thread_self = _lib.PL_thread_self
 PL_thread_self.restype = c_int
 
@@ -1206,7 +1159,7 @@ PL_thread_attach_engine.argtypes = [c_void_p]
 PL_thread_attach_engine.restype = c_int
 
 
-class _mbstate_t_value(Union):
+class _mbstate_t_value(ctypes.Union):
     _fields_ = [("__wch", wint_t), ("__wchb", c_char * 4)]
 
 
