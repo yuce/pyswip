@@ -22,7 +22,6 @@
 Provides the basic Prolog interface.
 """
 
-import functools
 import inspect
 import re
 import threading
@@ -38,7 +37,6 @@ from pyswip.core import (
     PL_Q_CATCH_EXCEPTION,
     PL_Q_NORMAL,
     PL_FA_NONDETERMINISTIC,
-    CFUNCTYPE,
     PL_initialise,
     PL_open_foreign_frame,
     PL_new_term_ref,
@@ -56,9 +54,6 @@ from pyswip.core import (
     PL_thread_self,
     PL_thread_attach_engine,
     PL_register_foreign_in_module,
-    foreign_t,
-    term_t,
-    control_t,
 )
 
 
@@ -111,6 +106,9 @@ def __initialize():
         swipl_load,
     )
     PL_call(swipl_load, None)
+    # An uncaught error must not open the interactive debugger of Prolog.
+    PL_chars_to_term("set_prolog_flag(debug_on_error, false)", swipl_load)
+    PL_call(swipl_load, None)
     PL_discard_foreign_frame(swipl_fid)
 
 
@@ -118,7 +116,14 @@ __initialize()
 
 
 # NOTE: These imports MUST come after _initialize is called!!
-from pyswip.easy import getTerm, Atom, Variable  # noqa: E402
+from pyswip.easy import (  # noqa: E402
+    getTerm,
+    Atom,
+    Variable,
+    _callbackWrapper,
+    _foreignWrapper,
+    cwraps,
+)
 
 
 class Prolog:
@@ -127,7 +132,6 @@ class Prolog:
     # We keep track of open queries to avoid nested queries.
     # Each thread has its own Prolog engine, so each thread has its own flag.
     _open_query = threading.local()
-    _cwraps = []
 
     class _QueryWrapper(object):
         def __call__(self, query, maxresult, catcherrors, normalize):
@@ -203,6 +207,11 @@ class Prolog:
             print("{WARN} Single-threaded swipl build, beware!")
 
     @classmethod
+    def _run_once(cls, format: str, *args, catcherrors: bool) -> None:
+        if next(cls.query(format, *args, catcherrors=catcherrors), None) is None:
+            raise PrologError(f"The goal failed: {format}")
+
+    @classmethod
     def asserta(cls, format: str, *args, catcherrors: bool = False) -> None:
         """
         Assert a clause (fact or rule) into the database.
@@ -232,9 +241,7 @@ class Prolog:
         >>> nums = list(range(5))
         >>> Prolog.asserta("numbers(%p)", nums)
         """
-        next(
-            cls.query(format.join(["asserta((", "))."]), *args, catcherrors=catcherrors)
-        )
+        cls._run_once(format.join(["asserta((", "))."]), *args, catcherrors=catcherrors)
 
     @classmethod
     def assertz(cls, format: str, *args, catcherrors: bool = False) -> None:
@@ -264,9 +271,7 @@ class Prolog:
         >>> nums = list(range(5))
         >>> Prolog.assertz("numbers(%p)", nums)
         """
-        next(
-            cls.query(format.join(["assertz((", "))."]), *args, catcherrors=catcherrors)
-        )
+        cls._run_once(format.join(["assertz((", "))."]), *args, catcherrors=catcherrors)
 
     @classmethod
     def dynamic(cls, *terms: str, catcherrors: bool = False) -> None:
@@ -290,7 +295,7 @@ class Prolog:
         if len(terms) < 1:
             raise ValueError("One or more terms must be given")
         params = ",".join(terms)
-        next(cls.query(f"dynamic(({params}))", catcherrors=catcherrors))
+        cls._run_once(f"dynamic(({params}))", catcherrors=catcherrors)
 
     @classmethod
     def retract(cls, format: str, *args, catcherrors: bool = False) -> None:
@@ -298,6 +303,8 @@ class Prolog:
         Removes the fact or clause from the database
 
         See `retract/1 <https://www.swi-prolog.org/pldoc/doc_for?object=retract/1>`_ in SWI-Prolog documentation.
+
+        :raises PrologError: if no clause matches
 
         :param format:
             The format to be used to generate the term.
@@ -328,9 +335,7 @@ class Prolog:
         >>> list(Prolog.query("numbers(X)"))
         [{'X': 10}]
         """
-        next(
-            cls.query(format.join(["retract((", "))."]), *args, catcherrors=catcherrors)
-        )
+        cls._run_once(format.join(["retract((", "))."]), *args, catcherrors=catcherrors)
 
     @classmethod
     def retractall(cls, format: str, *args, catcherrors: bool = False) -> None:
@@ -351,10 +356,8 @@ class Prolog:
         >>> list(Prolog.query("person(X)"))
         []
         """
-        next(
-            cls.query(
-                format.join(["retractall((", "))."]), *args, catcherrors=catcherrors
-            )
+        cls._run_once(
+            format.join(["retractall((", "))."]), *args, catcherrors=catcherrors
         )
 
     @classmethod
@@ -396,11 +399,9 @@ class Prolog:
         :param relative_to: The path where the consulted file is relative to
         """
         path = resolve_path(path, relative_to)
-        next(
-            cls.query(
-                f"consult({quote_prolog(path.as_posix(), QUOTE_ATOM)})",
-                catcherrors=catcherrors,
-            )
+        cls._run_once(
+            f"consult({quote_prolog(path.as_posix(), QUOTE_ATOM)})",
+            catcherrors=catcherrors,
         )
 
     @classmethod
@@ -452,27 +453,6 @@ class Prolog:
         return cls._QueryWrapper()(query, maxresult, catcherrors, normalize)
 
     @classmethod
-    @functools.cache
-    def _callback_wrapper(cls, arity, nondeterministic):
-        ps = [foreign_t] + [term_t] * arity
-        if nondeterministic:
-            return CFUNCTYPE(*(ps + [control_t]))
-        return CFUNCTYPE(*ps)
-
-    @classmethod
-    @functools.cache
-    def _foreign_wrapper(cls, fun, nondeterministic=False):
-        def wrapper(*args):
-            if nondeterministic:
-                args = [getTerm(arg) for arg in args[:-1]] + [args[-1]]
-            else:
-                args = [getTerm(arg) for arg in args]
-            r = fun(*args)
-            return True if r is None else r
-
-        return wrapper
-
-    @classmethod
     def register_foreign(
         cls,
         func: Callable,
@@ -509,11 +489,10 @@ class Prolog:
         if not name:
             name = func.__name__
 
-        cwrap = cls._callback_wrapper(arity, nondeterministic)
-        # TODO: check func
-        fwrap = cls._foreign_wrapper(func, nondeterministic)
-        fwrap = cwrap(fwrap)
-        cls._cwraps.append(fwrap)
+        fwrap = _callbackWrapper(arity, nondeterministic)(
+            _foreignWrapper(func, nondeterministic)
+        )
+        cwraps.append(fwrap)
         return PL_register_foreign_in_module(module, name, arity, fwrap, flags)
 
 

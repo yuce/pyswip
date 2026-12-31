@@ -27,13 +27,15 @@ Tests the Prolog class.
 """
 
 import os.path
+import subprocess
+import sys
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
 from pyswip import Atom, Variable
-from pyswip.prolog import Prolog, NestedQueryError, format_prolog
+from pyswip.prolog import Prolog, NestedQueryError, PrologError, format_prolog
 
 
 class TestProlog(unittest.TestCase):
@@ -198,3 +200,39 @@ def test_queries_in_threads():
     with ThreadPoolExecutor(8) as pool:
         for result in pool.map(run, range(400)):
             assert result == list(range(1, 51))
+
+
+def test_retract_without_match():
+    Prolog.dynamic("retract_test/1")
+    with pytest.raises(PrologError):
+        Prolog.retract("retract_test(1)")
+
+
+def test_syntax_error_does_not_open_debugger():
+    code = """
+from pyswip.prolog import Prolog, PrologError
+for _ in range(2):  # the debugger opened on the query after an uncaught error
+    try:
+        Prolog.assertz("foo((")
+    except PrologError:
+        print("caught")
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        timeout=60,
+    )
+    assert result.returncode == 0
+    assert result.stdout.count(b"caught") == 2
+
+
+def test_exception_in_foreign_predicate():
+    def python_error_test(_):
+        raise ValueError("wrong value")
+
+    Prolog.register_foreign(python_error_test)
+    with pytest.raises(PrologError, match="python_error.ValueError, wrong value"):
+        list(Prolog.query("python_error_test(1)"))
+    query = "catch(python_error_test(1), error(python_error(T, _), _), true)"
+    assert list(Prolog.query(query))[0]["T"] == "ValueError"

@@ -1138,6 +1138,10 @@ PL_exception = _lib.PL_exception
 PL_exception.argtypes = [qid_t]
 PL_exception.restype = term_t
 
+PL_raise_exception = _lib.PL_raise_exception
+PL_raise_exception.argtypes = [term_t]
+PL_raise_exception.restype = c_int
+
 PL_register_foreign = _lib.PL_register_foreign
 PL_register_foreign = check_strings(0, None)(PL_register_foreign)
 

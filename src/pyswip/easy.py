@@ -19,6 +19,7 @@
 # SOFTWARE.
 
 import inspect
+import traceback
 from typing import Union, Callable, Optional
 
 from pyswip import core
@@ -60,6 +61,7 @@ from pyswip.core import (
     PL_get_float,
     PL_is_list,
     PL_get_list,
+    PL_raise_exception,
     PL_register_foreign_in_module,
     PL_call,
     PL_new_module,
@@ -414,6 +416,8 @@ _unify = Functor("=", 2)
 Functor.func[_unify.handle] = _unifier
 _not = Functor("not", 1)
 _comma = Functor(",", 2)
+_error = Functor("error", 2)
+_python_error = Functor("python_error", 2)
 
 
 def putInteger(term, value):
@@ -613,19 +617,25 @@ funwraps = {}
 
 
 def _foreignWrapper(fun, nondeterministic=False):
-    res = funwraps.get(fun)
+    res = funwraps.get((fun, nondeterministic))
     if res is None:
 
         def wrapper(*args):
-            if nondeterministic:
-                args = [getTerm(arg) for arg in args[:-1]] + [args[-1]]
-            else:
-                args = [getTerm(arg) for arg in args]
-            r = fun(*args)
-            return (r is None) and True or r
+            try:
+                if nondeterministic:
+                    args = [getTerm(arg) for arg in args[:-1]] + [args[-1]]
+                else:
+                    args = [getTerm(arg) for arg in args]
+                r = fun(*args)
+            except Exception as e:
+                # Prolog cannot carry the traceback, so print it here.
+                traceback.print_exc()
+                term = _error(_python_error(type(e).__name__, str(e)), Variable())
+                return PL_raise_exception(term.handle)
+            return True if r is None else r
 
         res = wrapper
-        funwraps[fun] = res
+        funwraps[(fun, nondeterministic)] = res
     return res
 
 
