@@ -23,7 +23,7 @@ from typing import Union, Callable, Optional
 
 from pyswip import core
 from pyswip.core import (
-    PL_new_atom,
+    PL_new_atom_wchars,
     PL_register_atom,
     PL_atom_wchars,
     PL_get_atom,
@@ -33,8 +33,8 @@ from pyswip.core import (
     PL_get_chars,
     PL_copy_term_ref,
     PL_unify_atom,
-    PL_unify_string_chars,
-    PL_unify_integer,
+    PL_unify,
+    PL_unify_chars,
     PL_unify_bool,
     PL_unify_float,
     PL_unify_list,
@@ -48,12 +48,15 @@ from pyswip.core import (
     PL_new_term_refs,
     PL_get_arg,
     PL_cons_functor_v,
-    PL_put_atom_chars,
-    PL_put_integer,
+    PL_put_chars,
+    PL_put_int64,
+    PL_chars_to_term,
     PL_put_functor,
     PL_put_nil,
     PL_cons_list,
+    PL_get_int64,
     PL_get_long,
+    PL_is_integer,
     PL_get_float,
     PL_is_list,
     PL_get_list,
@@ -81,6 +84,7 @@ from pyswip.core import (
     REP_UTF8,
     CVT_ATOM,
     CVT_STRING,
+    CVT_INTEGER,
     CFUNCTYPE,
     cast,
     c_size_t,
@@ -91,7 +95,7 @@ from pyswip.core import (
     c_char_p,
     functor_t,
     c_int,
-    c_long,
+    c_int64,
     c_double,
     foreign_t,
     term_t,
@@ -129,7 +133,8 @@ class Atom(object):
         """
 
         if isinstance(handleOrChars, str):
-            self.handle = PL_new_atom(handleOrChars)
+            # -1: Prolog computes the length
+            self.handle = PL_new_atom_wchars(-1, handleOrChars)
             self.chars = handleOrChars
         else:
             self.handle = handleOrChars
@@ -246,10 +251,9 @@ class Variable:
             fun = PL_unify_atom
             value = value.handle
         elif isinstance(value, str):
-            fun = PL_unify_string_chars
-            value = value.encode()
+            fun = _unifyString
         elif type(value) == int:
-            fun = PL_unify_integer
+            fun = _unifyInteger
         elif type(value) == bool:
             fun = PL_unify_bool
         elif type(value) == float:
@@ -412,13 +416,32 @@ _not = Functor("not", 1)
 _comma = Functor(",", 2)
 
 
+def putInteger(term, value):
+    if -(2**63) <= value < 2**63:
+        PL_put_int64(term, value)
+    else:
+        PL_chars_to_term(str(int(value)), term)
+
+
+def _unifyInteger(term, value):
+    number = PL_new_term_ref()
+    putInteger(number, value)
+    return PL_unify(term, number)
+
+
+def _unifyString(term, value):
+    chars = value.encode()
+    return PL_unify_chars(term, PL_STRING | REP_UTF8, len(chars), chars)
+
+
 def putTerm(term, value):
     if isinstance(value, Term):
         PL_put_term(term, value.handle)
     elif isinstance(value, str):
-        PL_put_atom_chars(term, value)
+        chars = value.encode()
+        PL_put_chars(term, PL_ATOM | REP_UTF8, len(chars), chars)
     elif isinstance(value, int):
-        PL_put_integer(term, value)
+        putInteger(term, value)
     elif isinstance(value, Variable):
         value.put(term)
     elif isinstance(value, list):
@@ -462,11 +485,14 @@ def getBool(t):
 
 def getLong(t):
     """If t is of type long, return it, otherwise raise InvalidTypeError."""
-    i = c_long()
-    if PL_get_long(t, byref(i)):
+    i = c_int64()
+    if PL_get_int64(t, byref(i)):
         return i.value
-    else:
-        raise InvalidTypeError("long")
+    if PL_is_integer(t):  # more than 64 bits
+        s = c_char_p()
+        if PL_get_chars(t, byref(s), CVT_INTEGER):
+            return int(s.value)
+    raise InvalidTypeError("long")
 
 
 getInteger = getLong  # just an alias for getLong

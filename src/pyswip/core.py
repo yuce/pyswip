@@ -899,6 +899,10 @@ PL_get_long = _lib.PL_get_long
 PL_get_long.argtypes = [term_t, POINTER(c_long)]
 PL_get_long.restype = c_int
 
+PL_get_int64 = _lib.PL_get_int64
+PL_get_int64.argtypes = [term_t, POINTER(c_int64)]
+PL_get_int64.restype = c_int
+
 PL_get_float = _lib.PL_get_float
 PL_get_float.argtypes = [term_t, c_double_p]
 PL_get_float.restype = c_int
@@ -985,7 +989,8 @@ PL_cleanup = _lib.PL_cleanup
 PL_cleanup.restype = c_int
 
 PL_unify_integer = _lib.PL_unify_integer
-PL_unify_atom_chars = _lib.PL_unify_atom_chars
+PL_unify_integer.argtypes = [term_t, c_ssize_t]
+PL_unify_integer.restype = c_int
 
 PL_unify_float = _lib.PL_unify_float
 PL_unify_float.argtypes = [term_t, c_double]
@@ -1015,6 +1020,10 @@ PL_unify_string_chars = _lib.PL_unify_string_chars
 PL_unify_string_chars.argtypes = [term_t, c_char_p]
 PL_unify_string_chars.restype = c_void_p
 
+PL_unify_chars = _lib.PL_unify_chars
+PL_unify_chars.argtypes = [term_t, c_int, c_size_t, c_char_p]
+PL_unify_chars.restype = c_int
+
 PL_foreign_control = _lib.PL_foreign_control
 PL_foreign_control.argtypes = [control_t]
 PL_foreign_control.restypes = c_int
@@ -1028,6 +1037,7 @@ PL_retry_address.argtypes = [c_void_p]
 PL_retry_address.restypes = foreign_t
 
 PL_unify = _lib.PL_unify
+PL_unify.argtypes = [term_t, term_t]
 PL_unify.restype = c_int
 
 PL_succeed = 1
@@ -1094,6 +1104,10 @@ PL_put_integer = _lib.PL_put_integer
 PL_put_integer.argtypes = [term_t, c_long]
 PL_put_integer.restype = None
 
+PL_put_int64 = _lib.PL_put_int64
+PL_put_int64.argtypes = [term_t, c_int64]
+PL_put_int64.restype = c_int
+
 PL_put_functor = _lib.PL_put_functor
 PL_put_functor.argtypes = [term_t, functor_t]
 PL_put_functor.restype = None
@@ -1137,6 +1151,10 @@ PL_new_atom.argtypes = [c_char_p]
 PL_new_atom.restype = atom_t
 
 PL_new_atom = check_strings(0, None)(PL_new_atom)
+
+PL_new_atom_wchars = _lib.PL_new_atom_wchars
+PL_new_atom_wchars.argtypes = [c_size_t, c_wchar_p]
+PL_new_atom_wchars.restype = atom_t
 
 PL_new_functor = _lib.PL_new_functor
 PL_new_functor.argtypes = [atom_t, c_int]
