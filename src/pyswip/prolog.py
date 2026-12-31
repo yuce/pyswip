@@ -157,7 +157,7 @@ class _ThreadEngine:
         self.thread_id = threading.get_ident()
 
     def __del__(self):
-        if self.thread_id == threading.get_ident() and not core._isCleaned:
+        if self.thread_id == threading.get_ident() and core._isCleaned is False:
             PL_thread_destroy_engine()
 
 
@@ -172,7 +172,7 @@ class Prolog:
     class _QueryWrapper(object):
         def __call__(self, query, maxresult, catcherrors, normalize):
             # This is a generator: the check runs when the query starts.
-            if getattr(Prolog._open_query, "value", False):
+            if getattr(Prolog._open_query, "value", None):
                 raise NestedQueryError("The last query was not closed")
 
             Prolog._init_prolog_thread()
@@ -191,9 +191,8 @@ class Prolog:
             plq = PL_Q_NODEBUG | PL_Q_CATCH_EXCEPTION if catcherrors else PL_Q_NORMAL
             swipl_qid = PL_open_query(None, plq, swipl_predicate, swipl_args)
 
-            Prolog._open_query.value = (
-                True  # From now on, the query will be considered open
-            )
+            this_query = object()
+            Prolog._open_query.value = this_query  # The query is now open
             try:
                 while maxresult and PL_next_solution(swipl_qid):
                     maxresult -= 1
@@ -228,9 +227,16 @@ class Prolog:
                     )
 
             finally:  # This ensures that, whatever happens, we close the query
-                PL_cut_query(swipl_qid)
-                PL_discard_foreign_frame(swipl_fid)
-                Prolog._open_query.value = False
+                # Python can close the generator in another thread, or after the
+                # engine is gone. Prolog crashes if we cut the query then.
+                if (
+                    core._isCleaned is False
+                    and getattr(Prolog._open_query, "value", None) is this_query
+                    and PL_thread_self() != -1
+                ):
+                    PL_cut_query(swipl_qid)
+                    PL_discard_foreign_frame(swipl_fid)
+                    Prolog._open_query.value = None
 
     @classmethod
     def _init_prolog_thread(cls):

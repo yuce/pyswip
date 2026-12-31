@@ -271,3 +271,29 @@ def test_consult_ignores_warnings(tmp_path):
 def test_consult_missing_file():
     with pytest.raises(PrologError, match="existence_error"):
         Prolog.consult("no_such_file.pl", catcherrors=True)
+
+
+THREAD_CODE = {
+    "query is open when the thread ends": """
+local = threading.local()
+def run():
+    local.query = Prolog.query("member(X, [1, 2])")
+    next(local.query)
+thread = threading.Thread(target=run)
+thread.start()
+thread.join()
+""",
+    "another thread closes the query": """
+query = Prolog.query("member(X, [1, 2])")
+next(query)
+thread = threading.Thread(target=query.close)
+thread.start()
+thread.join()
+""",
+}
+
+
+@pytest.mark.parametrize("name", THREAD_CODE)
+def test_open_query_does_not_crash(name):
+    code = "import threading\nfrom pyswip import Prolog\n" + THREAD_CODE[name]
+    subprocess.run([sys.executable, "-c", code], check=True, timeout=60)
