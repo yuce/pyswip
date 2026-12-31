@@ -248,3 +248,26 @@ def test_thread_releases_engine():
         with ThreadPoolExecutor(1) as pool:
             pool.submit(lambda: list(Prolog.query("true"))).result()
     assert thread_count() <= before + 1  # Prolog can start its own gc thread
+
+
+def test_consult_reports_errors_in_file(tmp_path):
+    path = tmp_path / "bad.pl"
+    path.write_text("consult_bad(1.\nconsult_good(2).\nconsult_bad(3.\n")
+    with pytest.raises(PrologError, match="syntax_error.*syntax_error"):
+        Prolog.consult(path)
+    assert list(Prolog.query("consult_good(X)")) == [{"X": 2}]
+
+    path.write_text("consult_good(3).\n")
+    Prolog.consult(path)
+    assert list(Prolog.query("consult_good(X)")) == [{"X": 3}]
+
+
+def test_consult_ignores_warnings(tmp_path):
+    path = tmp_path / "warning.pl"
+    path.write_text("consult_warning(Singleton).\n")
+    Prolog.consult(path)
+
+
+def test_consult_missing_file():
+    with pytest.raises(PrologError, match="existence_error"):
+        Prolog.consult("no_such_file.pl", catcherrors=True)

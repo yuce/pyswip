@@ -67,6 +67,34 @@ QUOTE_ATOM = "'"
 QUOTE_STRING = '"'
 
 
+INIT_GOALS = [
+    """
+    asserta(pyrun(GoalString,BindingList) :-
+        (read_term_from_atom(GoalString, Goal, [variable_names(BindingList)]),
+        call(Goal)))
+    """,
+    # consult/1 prints most errors in a file and then succeeds. The hook collects
+    # them. The global variable is local to the thread that consults.
+    """
+    asserta((user:message_hook(Message, error, _) :-
+        nb_current(pyswip_errors, Errors),
+        Errors \\== off,
+        nb_setval(pyswip_errors, [Message|Errors]),
+        fail))
+    """,
+    """
+    asserta((pyconsult(File, Errors) :-
+        nb_setval(pyswip_errors, []),
+        catch(consult(File), Error, (nb_setval(pyswip_errors, off), throw(Error))),
+        nb_getval(pyswip_errors, Reversed),
+        nb_setval(pyswip_errors, off),
+        reverse(Reversed, Errors)))
+    """,
+    # An uncaught error must not open the interactive debugger of Prolog.
+    "set_prolog_flag(debug_on_error, false)",
+]
+
+
 class PrologError(Exception):
     pass
 
@@ -99,18 +127,9 @@ def __initialize():
 
     swipl_fid = PL_open_foreign_frame()
     swipl_load = PL_new_term_ref()
-    PL_chars_to_term(
-        """
-        asserta(pyrun(GoalString,BindingList) :-
-            (read_term_from_atom(GoalString, Goal, [variable_names(BindingList)]),
-            call(Goal))).
-        """,
-        swipl_load,
-    )
-    PL_call(swipl_load, None)
-    # An uncaught error must not open the interactive debugger of Prolog.
-    PL_chars_to_term("set_prolog_flag(debug_on_error, false)", swipl_load)
-    PL_call(swipl_load, None)
+    for goal in INIT_GOALS:
+        PL_chars_to_term(goal, swipl_load)
+        PL_call(swipl_load, None)
     PL_discard_foreign_frame(swipl_fid)
 
 
@@ -392,6 +411,9 @@ class Prolog:
 
         The file is always reloaded when called.
 
+        If the file has errors, for example a syntax error, Prolog skips the wrong clauses and loads the rest.
+        Then this method raises ``PrologError`` with all the errors.
+
         See `consult/1 <https://www.swi-prolog.org/pldoc/doc_for?object=consult/1>`_ in SWI-Prolog documentation.
 
         Tilde character (``~``) in paths are expanded to the user home directory
@@ -418,10 +440,10 @@ class Prolog:
         :param relative_to: The path where the consulted file is relative to
         """
         path = resolve_path(path, relative_to)
-        cls._run_once(
-            f"consult({quote_prolog(path.as_posix(), QUOTE_ATOM)})",
-            catcherrors=catcherrors,
-        )
+        goal = f"pyconsult({quote_prolog(path.as_posix(), QUOTE_ATOM)}, Errors)"
+        errors = next(cls.query(goal, catcherrors=catcherrors))["Errors"]
+        if errors:
+            raise PrologError(f"Errors in '{path}': {'; '.join(map(str, errors))}")
 
     @classmethod
     def query(
