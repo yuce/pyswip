@@ -20,6 +20,7 @@ The following types are recognized:
 * String
 * Integer
 * Float
+* ``fractions.Fraction``
 * Boolean
 * ``pyswip.Atom``
 * ``pyswip.Variable``
@@ -39,6 +40,8 @@ Other types are converted to strings using the ``str`` function.
       - ``38``
     * - float ``38.42``
       - ``38.42``
+    * - Fraction ``Fraction(1, 3)``
+      - ``1r3``
     * - bool ``True``
       - ``1``
     * - bool ``False``

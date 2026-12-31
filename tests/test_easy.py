@@ -41,6 +41,15 @@ def test_rational():
     assert list(Prolog.query("X is -7r2")) == [{"X": Fraction(-7, 2)}]
 
 
+@pytest.mark.parametrize("number", [Fraction(1, 3), Fraction(-7, 2), Fraction(2)])
+def test_fraction_to_prolog(number):
+    assert list(Prolog.query("X = %p, rational(X)", number)) == [{"X": number}]
+    assert Functor.fromTerm(Functor("f", 1)(number)).args == [number]
+    variable = Variable()
+    variable.unify(number)
+    assert variable.value == number
+
+
 def test_blob():
     assert "stream" in list(Prolog.query("current_output(X)"))[0]["X"]
 

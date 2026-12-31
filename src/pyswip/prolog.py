@@ -25,6 +25,7 @@ Provides the basic Prolog interface.
 import inspect
 import re
 import threading
+from fractions import Fraction
 from typing import Union, Generator, Callable, Optional, Tuple
 from pathlib import Path
 
@@ -581,6 +582,8 @@ def make_prolog_str(value) -> str:
     elif isinstance(value, Variable):
         # TODO: escape variable name
         return value.chars
+    elif isinstance(value, Fraction):
+        return f"{value.numerator}r{value.denominator}"
     elif value is True:
         return "1"
     elif value is False:

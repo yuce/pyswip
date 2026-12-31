@@ -278,6 +278,8 @@ class Variable:
             fun = _unifyString
         elif type(value) == int:
             fun = _unifyInteger
+        elif type(value) == Fraction:
+            fun = _unifyRational
         elif type(value) == bool:
             fun = PL_unify_bool
         elif type(value) == float:
@@ -475,6 +477,16 @@ def putInteger(term, value):
         PL_chars_to_term(str(int(value)), term)
 
 
+def putRational(term, value):
+    PL_chars_to_term(f"{value.numerator}r{value.denominator}", term)
+
+
+def _unifyRational(term, value):
+    number = PL_new_term_ref()
+    putRational(number, value)
+    return PL_unify(term, number)
+
+
 def _unifyInteger(term, value):
     number = PL_new_term_ref()
     putInteger(number, value)
@@ -496,6 +508,8 @@ def putTerm(term, value):
         putInteger(term, value)
     elif isinstance(value, float):
         PL_put_float(term, value)
+    elif isinstance(value, Fraction):
+        putRational(term, value)
     elif isinstance(value, Variable):
         value.put(term)
     elif isinstance(value, list):
