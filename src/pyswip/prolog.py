@@ -145,6 +145,7 @@ from pyswip.easy import (  # noqa: E402
     Variable,
     _callbackWrapper,
     _foreignWrapper,
+    _raiseInterrupt,
     cwraps,
 )
 
@@ -197,6 +198,7 @@ class Prolog:
             Prolog._open_query.value = this_query  # The query is now open
             try:
                 while maxresult and PL_next_solution(swipl_qid):
+                    _raiseInterrupt()
                     maxresult -= 1
                     swipl_list = PL_copy_term_ref(swipl_bindingList)
                     t = getTerm(swipl_list)
@@ -212,6 +214,7 @@ class Prolog:
                     else:
                         yield t
 
+                _raiseInterrupt()
                 if PL_exception(swipl_qid):
                     term = getTerm(PL_exception(swipl_qid))
 
@@ -239,6 +242,7 @@ class Prolog:
                     PL_cut_query(swipl_qid)
                     PL_discard_foreign_frame(swipl_fid)
                     Prolog._open_query.value = None
+                    _raiseInterrupt()
 
     @classmethod
     def _init_prolog_thread(cls):
@@ -519,6 +523,8 @@ class Prolog:
         :param func:
             Callable to be registered. The callable should return a value in ``foreign_t``, ``True`` or ``False`` or ``None``.
             Returning ``None`` is equivalent to returning ``True``.
+            An exception becomes the Prolog error ``error(python_error(Type, Message), _)``.
+            ``KeyboardInterrupt`` and ``SystemExit`` stop the query, and the caller of the query gets them.
         :param name:
             Name of the callable. If the name is not specified, it is derived from ``func.__name__``.
         :param arity:

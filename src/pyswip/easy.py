@@ -19,6 +19,7 @@
 # SOFTWARE.
 
 import inspect
+import threading
 import traceback
 from ctypes import (
     CFUNCTYPE,
@@ -703,6 +704,23 @@ def _callbackWrapper(arity=1, nondeterministic=False):
 
 funwraps = {}
 
+# KeyboardInterrupt or SystemExit from a predicate, until Prolog returns to Python
+_interrupt = threading.local()
+
+
+def _raiseInterrupt():
+    interrupt = getattr(_interrupt, "value", None)
+    if interrupt is not None:
+        _interrupt.value = None
+        raise interrupt
+
+
+def _errorText(error):
+    try:
+        return str(error).encode(errors="replace").decode()
+    except Exception:
+        return ""
+
 
 def _foreignWrapper(fun, nondeterministic=False):
     res = funwraps.get((fun, nondeterministic))
@@ -715,13 +733,21 @@ def _foreignWrapper(fun, nondeterministic=False):
                 else:
                     args = [getTerm(arg) for arg in args]
                 r = fun(*args)
-            except Exception as e:
-                # Prolog cannot carry the traceback, so print it here.
-                traceback.print_exc()
+                if r is not None and not isinstance(r, int):
+                    raise TypeError(
+                        f"A predicate must return a bool, an int or None, not {type(r).__name__}"
+                    )
+            except BaseException as e:
+                if isinstance(e, Exception):
+                    # Prolog cannot carry the traceback, so print it here.
+                    traceback.print_exc()
+                else:
+                    _interrupt.value = e
                 if nondeterministic and PL_foreign_control(args[-1]) == PL_PRUNED:
                     return True  # Only a cleanup: the goal has its result.
-                message = str(e).encode(errors="replace").decode()
-                term = _error(_python_error(type(e).__name__, message), Variable())
+                term = _error(
+                    _python_error(type(e).__name__, _errorText(e)), Variable()
+                )
                 return PL_raise_exception(term.handle)
             return True if r is None else r
 
@@ -793,7 +819,9 @@ def call(*terms, **kwargs):
     for tx in terms[1:]:
         t = _comma(t, tx)
 
-    return PL_call(t.handle, module)
+    result = PL_call(t.handle, module)
+    _raiseInterrupt()
+    return result
 
 
 def newModule(name: Union[str, Atom]) -> module_t:
@@ -843,14 +871,18 @@ class Query(object):
         self.qid = PL_open_query(module, flags, p, f.a0)
 
     def nextSolution(self):
-        return PL_next_solution(self.qid)
+        result = PL_next_solution(self.qid)
+        _raiseInterrupt()
+        return result
 
     def cutQuery(self):
         if self.qid is not None:
             PL_cut_query(self.qid)
             self.qid = None
+            _raiseInterrupt()
 
     def closeQuery(self):
         if self.qid is not None:
             PL_close_query(self.qid)
             self.qid = None
+            _raiseInterrupt()

@@ -316,3 +316,49 @@ def test_consult_reports_error_with_equation(tmp_path):
     path.write_text(":- atom_length(1 = 2, x).\n")
     with pytest.raises(PrologError, match="Errors in .*type_error"):
         Prolog.consult(path)
+
+
+@pytest.mark.parametrize("interrupt", [KeyboardInterrupt, SystemExit])
+@pytest.mark.parametrize(
+    "query", ["interrupt_test(1)", "catch(interrupt_test(1), _, true)"]
+)
+def test_interrupt_in_foreign_predicate(interrupt, query):
+    def interrupt_test(_):
+        raise interrupt
+
+    Prolog.register_foreign(interrupt_test)
+    with pytest.raises(interrupt):
+        list(Prolog.query(query))
+    assert list(Prolog.query("X = 1")) == [{"X": 1}]
+
+
+def test_interrupt_in_cleanup_of_foreign_predicate():
+    def interrupt_cleanup_test(value, control):
+        if PL_foreign_control(control) == PL_PRUNED:
+            raise KeyboardInterrupt
+        value.unify(1)
+        return PL_retry(1)
+
+    Prolog.register_foreign(interrupt_cleanup_test, nondeterministic=True)
+    with pytest.raises(KeyboardInterrupt):
+        list(Prolog.query("interrupt_cleanup_test(X)", maxresult=1))
+    assert list(Prolog.query("X = 1")) == [{"X": 1}]
+
+
+def test_wrong_return_type_of_foreign_predicate():
+    Prolog.register_foreign(lambda _: "text", name="return_type_test")
+    with pytest.raises(PrologError, match="python_error.TypeError"):
+        list(Prolog.query("return_type_test(1)"))
+
+
+def test_exception_without_readable_text():
+    class UnreadableError(Exception):
+        def __str__(self):
+            raise ValueError
+
+    def unreadable_test(_):
+        raise UnreadableError
+
+    Prolog.register_foreign(unreadable_test)
+    with pytest.raises(PrologError, match="python_error.UnreadableError"):
+        list(Prolog.query("unreadable_test(1)"))
