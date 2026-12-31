@@ -52,12 +52,13 @@ from pyswip.core import (
     PL_cons_functor_v,
     PL_put_chars,
     PL_put_int64,
+    PL_put_float,
     PL_chars_to_term,
     PL_put_functor,
     PL_put_nil,
     PL_cons_list,
     PL_get_int64,
-    PL_get_long,
+    PL_get_bool,
     PL_is_integer,
     PL_get_float,
     PL_is_list,
@@ -292,7 +293,7 @@ class Variable:
     value = property(get_value, unify)
 
     def unified(self):
-        return PL_term_type(self.handle) == PL_VARIABLE
+        return PL_term_type(self.handle) != PL_VARIABLE
 
     def __str__(self):
         if self.chars is not None:
@@ -403,7 +404,7 @@ class Functor(object):
         if type(self) != type(other):
             return False
         else:
-            return PL_compare(self.handle, other.handle) == 0
+            return self.handle == other.handle and self.args == other.args
 
     def __hash__(self):
         return self.handle
@@ -451,6 +452,8 @@ def putTerm(term, value):
         PL_put_chars(term, PL_ATOM | REP_UTF8, len(chars), chars)
     elif isinstance(value, int):
         putInteger(term, value)
+    elif isinstance(value, float):
+        PL_put_float(term, value)
     elif isinstance(value, Variable):
         value.put(term)
     elif isinstance(value, list):
@@ -486,7 +489,7 @@ def getAtom(t):
 def getBool(t):
     """If t is of type bool, return it, otherwise raise InvalidTypeError."""
     b = c_int()
-    if PL_get_long(t, byref(b)):
+    if PL_get_bool(t, byref(b)):
         return bool(b.value)
     else:
         raise InvalidTypeError("bool")

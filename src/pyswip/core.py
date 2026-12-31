@@ -1108,6 +1108,10 @@ PL_put_int64 = _lib.PL_put_int64
 PL_put_int64.argtypes = [term_t, c_int64]
 PL_put_int64.restype = c_int
 
+PL_put_float = _lib.PL_put_float
+PL_put_float.argtypes = [term_t, c_double]
+PL_put_float.restype = c_int
+
 PL_put_functor = _lib.PL_put_functor
 PL_put_functor.argtypes = [term_t, functor_t]
 PL_put_functor.restype = None

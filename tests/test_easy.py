@@ -4,7 +4,7 @@ from fractions import Fraction
 
 import pytest
 
-from pyswip import Functor, Prolog, Variable, call
+from pyswip import Functor, Prolog, Variable, call, getBool
 
 
 INTEGERS = [0, -1, 2**31, 2**40, -(2**63), 2**63 - 1, 2**63, 2**70, -(2**70)]
@@ -38,3 +38,29 @@ def test_rational():
 
 def test_blob():
     assert "stream" in list(Prolog.query("current_output(X)"))[0]["X"]
+
+
+def test_functor_equality():
+    assert Functor("foo", 1) == Functor("foo", 1)
+    assert Functor("foo", 1) != Functor("foo", 2)
+    foo = Functor("foo", 1)
+    assert Functor.fromTerm(foo(1)) == Functor.fromTerm(foo(1))
+    assert Functor.fromTerm(foo(1)) != Functor.fromTerm(foo(2))
+
+
+def test_unified():
+    variable = Variable()
+    assert not variable.unified()
+    variable.unify(3)
+    assert variable.unified()
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_get_bool(value):
+    variable = Variable()
+    variable.unify(value)
+    assert getBool(variable.handle) is value
+
+
+def test_float_argument():
+    assert Functor.fromTerm(Functor("f", 1)(1.5)).args == [1.5]
