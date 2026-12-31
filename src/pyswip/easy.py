@@ -77,6 +77,8 @@ from pyswip.core import (
     PL_get_list,
     PL_get_nil,
     PL_raise_exception,
+    PL_foreign_control,
+    PL_PRUNED,
     PL_register_foreign_in_module,
     PL_call,
     PL_new_module,
@@ -702,7 +704,10 @@ def _foreignWrapper(fun, nondeterministic=False):
             except Exception as e:
                 # Prolog cannot carry the traceback, so print it here.
                 traceback.print_exc()
-                term = _error(_python_error(type(e).__name__, str(e)), Variable())
+                if nondeterministic and PL_foreign_control(args[-1]) == PL_PRUNED:
+                    return True  # Only a cleanup: the goal has its result.
+                message = str(e).encode(errors="replace").decode()
+                term = _error(_python_error(type(e).__name__, message), Variable())
                 return PL_raise_exception(term.handle)
             return True if r is None else r
 

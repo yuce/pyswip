@@ -35,6 +35,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from pyswip import Atom, Variable
+from pyswip.core import PL_PRUNED, PL_foreign_control, PL_retry
 from pyswip.prolog import Prolog, NestedQueryError, PrologError, format_prolog
 
 
@@ -297,3 +298,14 @@ thread.join()
 def test_open_query_does_not_crash(name):
     code = "import threading\nfrom pyswip import Prolog\n" + THREAD_CODE[name]
     subprocess.run([sys.executable, "-c", code], check=True, timeout=60)
+
+
+def test_exception_in_cleanup_of_foreign_predicate():
+    def cleanup_error_test(value, control):
+        if PL_foreign_control(control) == PL_PRUNED:
+            raise ValueError("cleanup")
+        value.unify(1)
+        return PL_retry(1)
+
+    Prolog.register_foreign(cleanup_error_test, nondeterministic=True)
+    assert list(Prolog.query("once(cleanup_error_test(X))")) == [{"X": 1}]
