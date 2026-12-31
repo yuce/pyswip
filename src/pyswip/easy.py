@@ -171,8 +171,19 @@ class Atom(object):
     fromTerm = classmethod(fromTerm)
 
     def __del__(self):
-        if not core._isCleaned:
+        # At interpreter exit, Python can set the flag to None after the cleanup.
+        if core._isCleaned is False:
             PL_unregister_atom(self.handle)
+
+    # A copy must not release an atom that it did not register.
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
+    def __reduce__(self):
+        return Atom, (self.value,)
 
     def get_value(self):
         ret = self.chars

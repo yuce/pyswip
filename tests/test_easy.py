@@ -1,10 +1,14 @@
 """Tests the conversion of values and the pythonic interface."""
 
+import copy
+import pickle
+import subprocess
+import sys
 from fractions import Fraction
 
 import pytest
 
-from pyswip import Functor, Prolog, Query, Variable, call, getBool, newModule
+from pyswip import Atom, Functor, Prolog, Query, Variable, call, getBool, newModule
 from pyswip.core import PL_chars_to_term, PL_get_list, PL_get_nil, PL_new_term_refs
 
 
@@ -105,3 +109,15 @@ def test_partial_list_in_foreign_predicate():
     Prolog.register_foreign(partial_list_test)
     assert list(Prolog.query("partial_list_test([1, 2|3])"))
     assert received == [([1, 2], 3)]
+
+
+def test_atom_that_lives_until_exit():
+    code = "import sys, pyswip; sys.modules['kept_atom'] = pyswip.Atom('kept')"
+    subprocess.run([sys.executable, "-c", code], check=True, timeout=60)
+
+
+def test_copies_of_an_atom():
+    atom = Atom("atom_copy_test")
+    assert copy.copy(atom) is atom
+    assert copy.deepcopy([atom])[0] is atom
+    assert pickle.loads(pickle.dumps(atom)) == atom
