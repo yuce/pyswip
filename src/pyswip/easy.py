@@ -75,6 +75,7 @@ from pyswip.core import (
     PL_get_float,
     PL_is_list,
     PL_get_list,
+    PL_get_nil,
     PL_raise_exception,
     PL_register_foreign_in_module,
     PL_call,
@@ -412,6 +413,32 @@ class Functor(object):
         return self.handle
 
 
+class PartialList:
+    """A Prolog list that does not end in ``[]``, such as ``[a, b|T]``.
+
+    ``items`` has the elements, and ``tail`` has the term after the bar.
+    """
+
+    __slots__ = "items", "tail"
+
+    def __init__(self, items, tail):
+        self.items = items
+        self.tail = tail
+
+    def __str__(self):
+        return f"[{', '.join(str(item) for item in self.items)}|{self.tail}]"
+
+    def __repr__(self):
+        return f"PartialList({self.items!r}, {self.tail!r})"
+
+    def __eq__(self, other):
+        if type(self) != type(other):
+            return False
+        return self.items == other.items and self.tail == other.tail
+
+    __hash__ = None
+
+
 def _unifier(arity, *args):
     assert arity == 2
     try:
@@ -599,7 +626,7 @@ def getDict(term):
 
 def getList(x):
     """
-    Return t as a list.
+    Return t as a list, or as a PartialList if it does not end in ``[]``.
     """
 
     t = PL_copy_term_ref(x)
@@ -609,6 +636,8 @@ def getList(x):
         result.append(getTerm(head))
         head = PL_new_term_ref()
 
+    if not PL_get_nil(t):
+        return PartialList(result, getTerm(t))
     return result
 
 

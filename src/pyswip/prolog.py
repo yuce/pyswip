@@ -538,7 +538,7 @@ class Prolog:
 
 
 def normalize_values(values):
-    from pyswip.easy import Atom, Functor
+    from pyswip.easy import Atom, Functor, PartialList
 
     if isinstance(values, Atom):
         return values.value
@@ -548,6 +548,10 @@ def normalize_values(values):
             normalized_args = [str(normalize_values(arg)) for arg in values.args]
             normalized = normalized + "(" + ", ".join(normalized_args) + ")"
         return normalized
+    elif isinstance(values, PartialList):
+        return str(
+            PartialList(normalize_values(values.items), normalize_values(values.tail))
+        )
     elif isinstance(values, dict):
         return {key: normalize_values(v) for key, v in values.items()}
     elif isinstance(values, (list, tuple)):

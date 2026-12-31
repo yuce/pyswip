@@ -88,3 +88,20 @@ def test_false_from_c_is_false():
     PL_chars_to_term("[a|b]", args)
     assert PL_get_list(args, args + 1, args)
     assert not PL_get_nil(args)
+
+
+def test_partial_list_keeps_its_tail():
+    assert list(Prolog.query("X = [a, f(b)|c]")) == [{"X": "[a, f(b)|c]"}]
+    assert list(Prolog.query("X = [a|T]"))[0]["X"].startswith("[a|_")
+    assert list(Prolog.query("X = [a|T], T = [b]"))[0]["X"] == ["a", "b"]
+
+
+def test_partial_list_in_foreign_predicate():
+    received = []
+
+    def partial_list_test(value):
+        received.append((value.items, value.tail))
+
+    Prolog.register_foreign(partial_list_test)
+    assert list(Prolog.query("partial_list_test([1, 2|3])"))
+    assert received == [([1, 2], 3)]
