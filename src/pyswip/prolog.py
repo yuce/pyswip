@@ -25,6 +25,7 @@ Provides the basic Prolog interface.
 import functools
 import inspect
 import re
+import threading
 from typing import Union, Generator, Callable, Optional, Tuple
 from pathlib import Path
 
@@ -124,15 +125,16 @@ class Prolog:
     """Provides the entry point for the Prolog interface"""
 
     # We keep track of open queries to avoid nested queries.
-    _queryIsOpen = False
+    # Each thread has its own Prolog engine, so each thread has its own flag.
+    _open_query = threading.local()
     _cwraps = []
 
     class _QueryWrapper(object):
-        def __init__(self):
-            if Prolog._queryIsOpen:
+        def __call__(self, query, maxresult, catcherrors, normalize):
+            # This is a generator: the check runs when the query starts.
+            if getattr(Prolog._open_query, "value", False):
                 raise NestedQueryError("The last query was not closed")
 
-        def __call__(self, query, maxresult, catcherrors, normalize):
             Prolog._init_prolog_thread()
             swipl_fid = PL_open_foreign_frame()
 
@@ -149,7 +151,9 @@ class Prolog:
             plq = PL_Q_NODEBUG | PL_Q_CATCH_EXCEPTION if catcherrors else PL_Q_NORMAL
             swipl_qid = PL_open_query(None, plq, swipl_predicate, swipl_args)
 
-            Prolog._queryIsOpen = True  # From now on, the query will be considered open
+            Prolog._open_query.value = (
+                True  # From now on, the query will be considered open
+            )
             try:
                 while maxresult and PL_next_solution(swipl_qid):
                     maxresult -= 1
@@ -186,7 +190,7 @@ class Prolog:
             finally:  # This ensures that, whatever happens, we close the query
                 PL_cut_query(swipl_qid)
                 PL_discard_foreign_frame(swipl_fid)
-                Prolog._queryIsOpen = False
+                Prolog._open_query.value = False
 
     @classmethod
     def _init_prolog_thread(cls):
@@ -409,6 +413,8 @@ class Prolog:
         normalize: bool = True,
     ) -> Generator:
         """Run a prolog query and return a generator
+
+        Use the generator only in the thread that starts it.
 
         If the query is a yes/no question, returns {} for yes, and nothing for no.
         Otherwise returns a generator of dicts with variables as keys.

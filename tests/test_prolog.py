@@ -28,6 +28,7 @@ Tests the Prolog class.
 
 import os.path
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -179,3 +180,21 @@ def test_consult_path_with_quote(tmp_path):
     path.write_text("consult_quote_test(1).")
     Prolog.consult(path)
     assert list(Prolog.query("consult_quote_test(X)")) == [{"X": 1}]
+
+
+def test_nested_query_is_found_at_start():
+    first = Prolog.query("member(X, [1, 2])")
+    second = Prolog.query("member(X, [3, 4])")
+    assert next(first) == {"X": 1}
+    with pytest.raises(NestedQueryError):
+        next(second)
+    assert list(first) == [{"X": 2}]
+
+
+def test_queries_in_threads():
+    def run(i):
+        return [r["X"] for r in Prolog.query("between(1, 50, X), Y = %p", i)]
+
+    with ThreadPoolExecutor(8) as pool:
+        for result in pool.map(run, range(400)):
+            assert result == list(range(1, 51))
