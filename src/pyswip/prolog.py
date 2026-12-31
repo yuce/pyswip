@@ -89,7 +89,8 @@ INIT_GOALS = [
         catch(consult(File), Error, (nb_setval(pyswip_errors, off), throw(Error))),
         nb_getval(pyswip_errors, Reversed),
         nb_setval(pyswip_errors, off),
-        reverse(Reversed, Errors)))
+        findall(Text, (member(Term, Reversed), term_to_atom(Term, Text)), Texts),
+        reverse(Texts, Errors)))
     """,
     # An uncaught error must not open the interactive debugger of Prolog.
     "set_prolog_flag(debug_on_error, false)",
@@ -420,6 +421,7 @@ class Prolog:
 
         If the file has errors, for example a syntax error, Prolog skips the wrong clauses and loads the rest.
         Then this method raises ``PrologError`` with all the errors.
+        Each message of kind ``error`` that Prolog prints during the load counts as an error.
 
         See `consult/1 <https://www.swi-prolog.org/pldoc/doc_for?object=consult/1>`_ in SWI-Prolog documentation.
 
@@ -450,7 +452,7 @@ class Prolog:
         goal = f"pyconsult({quote_prolog(path.as_posix(), QUOTE_ATOM)}, Errors)"
         errors = next(cls.query(goal, catcherrors=catcherrors))["Errors"]
         if errors:
-            raise PrologError(f"Errors in '{path}': {'; '.join(map(str, errors))}")
+            raise PrologError(f"Errors in '{path}': {'; '.join(errors)}")
 
     @classmethod
     def query(

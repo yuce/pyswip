@@ -309,3 +309,10 @@ def test_exception_in_cleanup_of_foreign_predicate():
 
     Prolog.register_foreign(cleanup_error_test, nondeterministic=True)
     assert list(Prolog.query("once(cleanup_error_test(X))")) == [{"X": 1}]
+
+
+def test_consult_reports_error_with_equation(tmp_path):
+    path = tmp_path / "equation.pl"
+    path.write_text(":- atom_length(1 = 2, x).\n")
+    with pytest.raises(PrologError, match="Errors in .*type_error"):
+        Prolog.consult(path)
