@@ -22,12 +22,14 @@
 Provides the basic Prolog interface.
 """
 
-import functools
 import inspect
 import re
+import threading
+from fractions import Fraction
 from typing import Union, Generator, Callable, Optional, Tuple
 from pathlib import Path
 
+from pyswip import core
 from pyswip.utils import resolve_path
 from pyswip.core import (
     SWI_HOME_DIR,
@@ -37,7 +39,6 @@ from pyswip.core import (
     PL_Q_CATCH_EXCEPTION,
     PL_Q_NORMAL,
     PL_FA_NONDETERMINISTIC,
-    CFUNCTYPE,
     PL_initialise,
     PL_open_foreign_frame,
     PL_new_term_ref,
@@ -54,10 +55,8 @@ from pyswip.core import (
     PL_cut_query,
     PL_thread_self,
     PL_thread_attach_engine,
+    PL_thread_destroy_engine,
     PL_register_foreign_in_module,
-    foreign_t,
-    term_t,
-    control_t,
 )
 
 
@@ -65,6 +64,37 @@ __all__ = "PrologError", "NestedQueryError", "Prolog"
 
 
 RE_PLACEHOLDER = re.compile(r"%p")
+QUOTE_ATOM = "'"
+QUOTE_STRING = '"'
+
+
+INIT_GOALS = [
+    """
+    asserta(pyrun(GoalString,BindingList) :-
+        (read_term_from_atom(GoalString, Goal, [variable_names(BindingList)]),
+        call(Goal)))
+    """,
+    # consult/1 prints most errors in a file and then succeeds. The hook collects
+    # them. The global variable is local to the thread that consults.
+    """
+    asserta((user:message_hook(Message, error, _) :-
+        nb_current(pyswip_errors, Errors),
+        Errors \\== off,
+        nb_setval(pyswip_errors, [Message|Errors]),
+        fail))
+    """,
+    """
+    asserta((pyconsult(File, Errors) :-
+        nb_setval(pyswip_errors, []),
+        catch(consult(File), Error, (nb_setval(pyswip_errors, off), throw(Error))),
+        nb_getval(pyswip_errors, Reversed),
+        nb_setval(pyswip_errors, off),
+        findall(Text, (member(Term, Reversed), term_to_atom(Term, Text)), Texts),
+        reverse(Texts, Errors)))
+    """,
+    # An uncaught error must not open the interactive debugger of Prolog.
+    "set_prolog_flag(debug_on_error, false)",
+]
 
 
 class PrologError(Exception):
@@ -99,15 +129,9 @@ def __initialize():
 
     swipl_fid = PL_open_foreign_frame()
     swipl_load = PL_new_term_ref()
-    PL_chars_to_term(
-        """
-        asserta(pyrun(GoalString,BindingList) :-
-            (read_term_from_atom(GoalString, Goal, [variable_names(BindingList)]),
-            call(Goal))).
-        """,
-        swipl_load,
-    )
-    PL_call(swipl_load, None)
+    for goal in INIT_GOALS:
+        PL_chars_to_term(goal, swipl_load)
+        PL_call(swipl_load, None)
     PL_discard_foreign_frame(swipl_fid)
 
 
@@ -115,22 +139,47 @@ __initialize()
 
 
 # NOTE: These imports MUST come after _initialize is called!!
-from pyswip.easy import getTerm, Atom, Variable  # noqa: E402
+from pyswip.easy import (  # noqa: E402
+    getTerm,
+    Atom,
+    Variable,
+    _callbackWrapper,
+    _foreignWrapper,
+    _raiseInterrupt,
+    _rationalText,
+    _toText,
+    cwraps,
+)
+
+
+class _ThreadEngine:
+    """Releases the Prolog engine of a thread when the thread ends.
+
+    Python drops the thread-local values of a thread in that same thread.
+    """
+
+    def __init__(self):
+        self.thread_id = threading.get_ident()
+
+    def __del__(self):
+        if self.thread_id == threading.get_ident() and core._isCleaned is False:
+            PL_thread_destroy_engine()
 
 
 class Prolog:
     """Provides the entry point for the Prolog interface"""
 
     # We keep track of open queries to avoid nested queries.
-    _queryIsOpen = False
-    _cwraps = []
+    # Each thread has its own Prolog engine, so each thread has its own flag.
+    _open_query = threading.local()
+    _engine = threading.local()
 
     class _QueryWrapper(object):
-        def __init__(self):
-            if Prolog._queryIsOpen:
+        def __call__(self, query, maxresult, catcherrors, normalize):
+            # This is a generator: the check runs when the query starts.
+            if getattr(Prolog._open_query, "value", None):
                 raise NestedQueryError("The last query was not closed")
 
-        def __call__(self, query, maxresult, catcherrors, normalize):
             Prolog._init_prolog_thread()
             swipl_fid = PL_open_foreign_frame()
 
@@ -147,9 +196,11 @@ class Prolog:
             plq = PL_Q_NODEBUG | PL_Q_CATCH_EXCEPTION if catcherrors else PL_Q_NORMAL
             swipl_qid = PL_open_query(None, plq, swipl_predicate, swipl_args)
 
-            Prolog._queryIsOpen = True  # From now on, the query will be considered open
+            this_query = object()
+            Prolog._open_query.value = this_query  # The query is now open
             try:
                 while maxresult and PL_next_solution(swipl_qid):
+                    _raiseInterrupt()
                     maxresult -= 1
                     swipl_list = PL_copy_term_ref(swipl_bindingList)
                     t = getTerm(swipl_list)
@@ -165,6 +216,7 @@ class Prolog:
                     else:
                         yield t
 
+                _raiseInterrupt()
                 if PL_exception(swipl_qid):
                     term = getTerm(PL_exception(swipl_qid))
 
@@ -182,19 +234,34 @@ class Prolog:
                     )
 
             finally:  # This ensures that, whatever happens, we close the query
-                PL_cut_query(swipl_qid)
-                PL_discard_foreign_frame(swipl_fid)
-                Prolog._queryIsOpen = False
+                # Python can close the generator in another thread, or after the
+                # engine is gone. Prolog crashes if we cut the query then.
+                if (
+                    core._isCleaned is False
+                    and getattr(Prolog._open_query, "value", None) is this_query
+                    and PL_thread_self() != -1
+                ):
+                    PL_cut_query(swipl_qid)
+                    PL_discard_foreign_frame(swipl_fid)
+                    Prolog._open_query.value = None
+                    _raiseInterrupt()
 
     @classmethod
     def _init_prolog_thread(cls):
         pengine_id = PL_thread_self()
         if pengine_id == -1:
             pengine_id = PL_thread_attach_engine(None)
+            if pengine_id > 0:
+                cls._engine.value = _ThreadEngine()
         if pengine_id == -1:
             raise PrologError("Unable to attach new Prolog engine to the thread")
         elif pengine_id == -2:
             print("{WARN} Single-threaded swipl build, beware!")
+
+    @classmethod
+    def _run_once(cls, format: str, *args, catcherrors: bool) -> None:
+        if next(cls.query(format, *args, catcherrors=catcherrors), None) is None:
+            raise PrologError(f"The goal failed: {format}")
 
     @classmethod
     def asserta(cls, format: str, *args, catcherrors: bool = False) -> None:
@@ -226,9 +293,7 @@ class Prolog:
         >>> nums = list(range(5))
         >>> Prolog.asserta("numbers(%p)", nums)
         """
-        next(
-            cls.query(format.join(["asserta((", "))."]), *args, catcherrors=catcherrors)
-        )
+        cls._run_once(format.join(["asserta((", "))."]), *args, catcherrors=catcherrors)
 
     @classmethod
     def assertz(cls, format: str, *args, catcherrors: bool = False) -> None:
@@ -258,9 +323,7 @@ class Prolog:
         >>> nums = list(range(5))
         >>> Prolog.assertz("numbers(%p)", nums)
         """
-        next(
-            cls.query(format.join(["assertz((", "))."]), *args, catcherrors=catcherrors)
-        )
+        cls._run_once(format.join(["assertz((", "))."]), *args, catcherrors=catcherrors)
 
     @classmethod
     def dynamic(cls, *terms: str, catcherrors: bool = False) -> None:
@@ -284,7 +347,7 @@ class Prolog:
         if len(terms) < 1:
             raise ValueError("One or more terms must be given")
         params = ",".join(terms)
-        next(cls.query(f"dynamic(({params}))", catcherrors=catcherrors))
+        cls._run_once(f"dynamic(({params}))", catcherrors=catcherrors)
 
     @classmethod
     def retract(cls, format: str, *args, catcherrors: bool = False) -> None:
@@ -292,6 +355,8 @@ class Prolog:
         Removes the fact or clause from the database
 
         See `retract/1 <https://www.swi-prolog.org/pldoc/doc_for?object=retract/1>`_ in SWI-Prolog documentation.
+
+        :raises PrologError: if no clause matches
 
         :param format:
             The format to be used to generate the term.
@@ -322,9 +387,7 @@ class Prolog:
         >>> list(Prolog.query("numbers(X)"))
         [{'X': 10}]
         """
-        next(
-            cls.query(format.join(["retract((", "))."]), *args, catcherrors=catcherrors)
-        )
+        cls._run_once(format.join(["retract((", "))."]), *args, catcherrors=catcherrors)
 
     @classmethod
     def retractall(cls, format: str, *args, catcherrors: bool = False) -> None:
@@ -345,10 +408,8 @@ class Prolog:
         >>> list(Prolog.query("person(X)"))
         []
         """
-        next(
-            cls.query(
-                format.join(["retractall((", "))."]), *args, catcherrors=catcherrors
-            )
+        cls._run_once(
+            format.join(["retractall((", "))."]), *args, catcherrors=catcherrors
         )
 
     @classmethod
@@ -363,6 +424,10 @@ class Prolog:
         Reads the given Prolog source file
 
         The file is always reloaded when called.
+
+        If the file has errors, for example a syntax error, Prolog skips the wrong clauses and loads the rest.
+        Then this method raises ``PrologError`` with all the errors.
+        Each message of kind ``error`` that Prolog prints during the load counts as an error.
 
         See `consult/1 <https://www.swi-prolog.org/pldoc/doc_for?object=consult/1>`_ in SWI-Prolog documentation.
 
@@ -390,11 +455,10 @@ class Prolog:
         :param relative_to: The path where the consulted file is relative to
         """
         path = resolve_path(path, relative_to)
-        next(
-            cls.query(
-                path.as_posix().join(["consult('", "')"]), catcherrors=catcherrors
-            )
-        )
+        goal = f"pyconsult({quote_prolog(path.as_posix(), QUOTE_ATOM)}, Errors)"
+        errors = next(cls.query(goal, catcherrors=catcherrors))["Errors"]
+        if errors:
+            raise PrologError(f"Errors in '{path}': {'; '.join(errors)}")
 
     @classmethod
     def query(
@@ -406,6 +470,8 @@ class Prolog:
         normalize: bool = True,
     ) -> Generator:
         """Run a prolog query and return a generator
+
+        Use the generator only in the thread that starts it.
 
         If the query is a yes/no question, returns {} for yes, and nothing for no.
         Otherwise returns a generator of dicts with variables as keys.
@@ -443,27 +509,6 @@ class Prolog:
         return cls._QueryWrapper()(query, maxresult, catcherrors, normalize)
 
     @classmethod
-    @functools.cache
-    def _callback_wrapper(cls, arity, nondeterministic):
-        ps = [foreign_t] + [term_t] * arity
-        if nondeterministic:
-            return CFUNCTYPE(*(ps + [control_t]))
-        return CFUNCTYPE(*ps)
-
-    @classmethod
-    @functools.cache
-    def _foreign_wrapper(cls, fun, nondeterministic=False):
-        def wrapper(*args):
-            if nondeterministic:
-                args = [getTerm(arg) for arg in args[:-1]] + [args[-1]]
-            else:
-                args = [getTerm(arg) for arg in args]
-            r = fun(*args)
-            return True if r is None else r
-
-        return wrapper
-
-    @classmethod
     def register_foreign(
         cls,
         func: Callable,
@@ -480,6 +525,8 @@ class Prolog:
         :param func:
             Callable to be registered. The callable should return a value in ``foreign_t``, ``True`` or ``False`` or ``None``.
             Returning ``None`` is equivalent to returning ``True``.
+            An exception becomes the Prolog error ``error(python_error(Type, Message), _)``.
+            ``KeyboardInterrupt`` and ``SystemExit`` stop the query, and the caller of the query gets them.
         :param name:
             Name of the callable. If the name is not specified, it is derived from ``func.__name__``.
         :param arity:
@@ -500,25 +547,28 @@ class Prolog:
         if not name:
             name = func.__name__
 
-        cwrap = cls._callback_wrapper(arity, nondeterministic)
-        # TODO: check func
-        fwrap = cls._foreign_wrapper(func, nondeterministic)
-        fwrap = cwrap(fwrap)
-        cls._cwraps.append(fwrap)
+        fwrap = _callbackWrapper(arity, nondeterministic)(
+            _foreignWrapper(func, nondeterministic)
+        )
+        cwraps.append(fwrap)
         return PL_register_foreign_in_module(module, name, arity, fwrap, flags)
 
 
 def normalize_values(values):
-    from pyswip.easy import Atom, Functor
+    from pyswip.easy import Atom, Functor, PartialList
 
     if isinstance(values, Atom):
         return values.value
     if isinstance(values, Functor):
         normalized = str(values.name.value)
         if values.arity:
-            normalized_args = [str(normalize_values(arg)) for arg in values.args]
+            normalized_args = [_toText(normalize_values(arg)) for arg in values.args]
             normalized = normalized + "(" + ", ".join(normalized_args) + ")"
         return normalized
+    elif isinstance(values, PartialList):
+        return str(
+            PartialList(normalize_values(values.items), normalize_values(values.tail))
+        )
     elif isinstance(values, dict):
         return {key: normalize_values(v) for key, v in values.items()}
     elif isinstance(values, (list, tuple)):
@@ -526,23 +576,29 @@ def normalize_values(values):
     return values
 
 
+def quote_prolog(text: str, quote: str) -> str:
+    text = text.replace("\\", "\\\\").replace(quote, "\\" + quote)
+    return quote + text.replace("\n", "\\n") + quote
+
+
 def make_prolog_str(value) -> str:
     if isinstance(value, str):
-        return f'"{value}"'
+        return quote_prolog(value, QUOTE_STRING)
     elif isinstance(value, list):
         inner = ",".join(make_prolog_str(v) for v in value)
         return f"[{inner}]"
     elif isinstance(value, Atom):
-        # TODO: escape atom nome
-        return f"'{value.chars}'"
+        return quote_prolog(value.value, QUOTE_ATOM)
     elif isinstance(value, Variable):
         # TODO: escape variable name
         return value.chars
+    elif isinstance(value, Fraction):
+        return _rationalText(value)
     elif value is True:
         return "1"
     elif value is False:
         return "0"
-    return str(value)
+    return _toText(value)
 
 
 def format_prolog(fmt: str, args: Tuple) -> str:

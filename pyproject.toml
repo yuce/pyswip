@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyswip"
-version = "0.3.3"
+dynamic = ["version"]
 description = "PySwip enables querying SWI-Prolog in your Python programs."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -47,6 +47,9 @@ ignore = ["F403", "F405", "E721"]
 markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
 ]
+
+[tool.setuptools.dynamic]
+version = { attr = "pyswip.__VERSION__" }
 
 [tool.setuptools.package-data]
 pyswip = ["py.typed"]
