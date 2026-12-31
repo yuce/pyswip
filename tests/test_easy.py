@@ -130,3 +130,23 @@ def test_copies_of_an_atom():
     assert copy.copy(atom) is atom
     assert copy.deepcopy([atom])[0] is atom
     assert pickle.loads(pickle.dumps(atom)) == atom
+
+
+@pytest.mark.parametrize(
+    "number",
+    [10**5000, -(7**9000), Fraction(10**5000, 3)],
+    ids=["positive", "negative", "fraction"],  # pytest cannot print the numbers
+)
+def test_long_numbers(number):
+    assert list(Prolog.query("X = %p", number)) == [{"X": number}]
+    assert Functor.fromTerm(Functor("f", 1)(number)).args == [number]
+    variable = Variable()
+    variable.unify(number)
+    assert variable.value == number
+
+
+def test_long_integer_in_compound_term():
+    text = "1" + 5000 * "0"
+    assert list(Prolog.query("Y is 10**5000, X = f(Y)"))[0]["X"] == f"f({text})"
+    result = list(Prolog.query("Y is 10**5000, X = [Y|a]"))[0]["X"]
+    assert result == f"[{text}|a]"

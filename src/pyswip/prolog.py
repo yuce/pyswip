@@ -146,6 +146,8 @@ from pyswip.easy import (  # noqa: E402
     _callbackWrapper,
     _foreignWrapper,
     _raiseInterrupt,
+    _rationalText,
+    _toText,
     cwraps,
 )
 
@@ -560,7 +562,7 @@ def normalize_values(values):
     if isinstance(values, Functor):
         normalized = str(values.name.value)
         if values.arity:
-            normalized_args = [str(normalize_values(arg)) for arg in values.args]
+            normalized_args = [_toText(normalize_values(arg)) for arg in values.args]
             normalized = normalized + "(" + ", ".join(normalized_args) + ")"
         return normalized
     elif isinstance(values, PartialList):
@@ -591,12 +593,12 @@ def make_prolog_str(value) -> str:
         # TODO: escape variable name
         return value.chars
     elif isinstance(value, Fraction):
-        return f"{value.numerator}r{value.denominator}"
+        return _rationalText(value)
     elif value is True:
         return "1"
     elif value is False:
         return "0"
-    return str(value)
+    return _toText(value)
 
 
 def format_prolog(fmt: str, args: Tuple) -> str:

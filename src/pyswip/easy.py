@@ -406,7 +406,10 @@ class Functor(object):
 
     def __str__(self):
         if self.name is not None and self.arity is not None:
-            return "%s(%s)" % (self.name, ", ".join([str(arg) for arg in self.args]))
+            return "%s(%s)" % (
+                self.name,
+                ", ".join([_toText(arg) for arg in self.args]),
+            )
         else:
             return self.__repr__()
 
@@ -442,7 +445,9 @@ class PartialList:
         self.tail = tail
 
     def __str__(self):
-        return f"[{', '.join(str(item) for item in self.items)}|{self.tail}]"
+        return (
+            f"[{', '.join(_toText(item) for item in self.items)}|{_toText(self.tail)}]"
+        )
 
     def __repr__(self):
         return f"PartialList({self.items!r}, {self.tail!r})"
@@ -471,15 +476,50 @@ _error = Functor("error", 2)
 _python_error = Functor("python_error", 2)
 
 
+# Python limits the digits in one conversion between int and text. The limit can
+# be 640 at the lowest, see sys.set_int_max_str_digits.
+_DIGITS = 600
+
+
+def _parseInteger(text):
+    digits = text.lstrip("-")
+    value = 0
+    for i in range(0, len(digits), _DIGITS):
+        part = digits[i : i + _DIGITS]
+        value = value * 10 ** len(part) + int(part)
+    return -value if text.startswith("-") else value
+
+
+def _toText(value):
+    """Return ``str(value)``, but without the limit for the length of an int."""
+    if type(value) == Fraction:
+        # str(Fraction) has the same limit.
+        if value.denominator == 1:
+            return _toText(value.numerator)
+        return f"{_toText(value.numerator)}/{_toText(value.denominator)}"
+    if type(value) != int or -(2**63) <= value < 2**63:
+        return str(value)
+    parts = []
+    rest = abs(value)
+    while rest:
+        rest, part = divmod(rest, 10**_DIGITS)
+        parts.append(str(part).zfill(_DIGITS))
+    return ("-" if value < 0 else "") + "".join(reversed(parts)).lstrip("0")
+
+
+def _rationalText(value):
+    return f"{_toText(value.numerator)}r{_toText(value.denominator)}"
+
+
 def putInteger(term, value):
     if -(2**63) <= value < 2**63:
         PL_put_int64(term, value)
     else:
-        PL_chars_to_term(str(int(value)), term)
+        PL_chars_to_term(_toText(int(value)), term)
 
 
 def putRational(term, value):
-    PL_chars_to_term(f"{value.numerator}r{value.denominator}", term)
+    PL_chars_to_term(_rationalText(value), term)
 
 
 def _unifyRational(term, value):
@@ -560,7 +600,7 @@ def getLong(t):
     if PL_is_integer(t):  # more than 64 bits
         s = c_char_p()
         if PL_get_chars(t, byref(s), CVT_INTEGER):
-            return int(s.value)
+            return _parseInteger(s.value.decode())
     raise InvalidTypeError("long")
 
 
@@ -580,7 +620,8 @@ def getRational(t):
     """If t is a rational number, return it, otherwise raise InvalidTypeError."""
     s = c_char_p()
     if PL_get_chars(t, byref(s), CVT_RATIONAL):
-        return Fraction(s.value.decode().replace("r", "/"))
+        numerator, _, denominator = s.value.decode().partition("r")
+        return Fraction(_parseInteger(numerator), _parseInteger(denominator or "1"))
     else:
         raise InvalidTypeError("rational")
 
