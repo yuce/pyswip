@@ -21,6 +21,7 @@
 import inspect
 from typing import Union, Callable, Optional
 
+from pyswip import core
 from pyswip.core import (
     PL_new_atom,
     PL_register_atom,
@@ -81,7 +82,6 @@ from pyswip.core import (
     CVT_ATOM,
     CVT_STRING,
     CFUNCTYPE,
-    cleaned,
     cast,
     c_size_t,
     byref,
@@ -155,7 +155,7 @@ class Atom(object):
     fromTerm = classmethod(fromTerm)
 
     def __del__(self):
-        if not cleaned:
+        if not core._isCleaned:
             PL_unregister_atom(self.handle)
 
     def get_value(self):

@@ -378,9 +378,6 @@ def fix_windows_path(dll):
         os.putenv("PATH", newPath)
 
 
-_stringMap = {}
-
-
 def str_to_bytes(string):
     """
     Turns a string into a bytes if necessary (i.e. if it is not already a bytes
@@ -396,9 +393,7 @@ def str_to_bytes(string):
         return string
 
     if not isinstance(string, bytes):
-        if string not in _stringMap:
-            _stringMap[string] = string.encode()
-        string = _stringMap[string]
+        string = string.encode()
 
     return string
 
@@ -1301,14 +1296,14 @@ class ExitHook(object):
 _hook = ExitHook()
 _hook.hook()
 
+# Atom.__del__ reads this flag, because it must not call Prolog after the cleanup
 _isCleaned = False
-# create a property for Atom's delete method in order to avoid segmentation fault
-cleaned = property(_isCleaned)
 
 
 # register the cleanup function to be executed on system exit
 @atexit.register
 def cleanupProlog():
+    global _isCleaned
     # only do something if prolog has been initialised
     if PL_is_initialised(None, None):
         # clean up the prolog system using the caught exit code
@@ -1317,5 +1312,5 @@ def cleanupProlog():
         # TODO Prolog documentation says cleanup with code 0 may be interrupted
         # If the program has come to an end the prolog system should not
         # interfere with that. Therefore we may want to use 1 instead of 0.
-        PL_cleanup(int(_hook.exit_code or 0))
         _isCleaned = True
+        PL_cleanup(int(_hook.exit_code or 0))

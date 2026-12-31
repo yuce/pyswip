@@ -153,3 +153,14 @@ format_prolog_fixture = [
 @pytest.mark.parametrize("format, args, target", format_prolog_fixture)
 def test_convert_to_prolog(format, args, target):
     assert format_prolog(format, args) == target
+
+
+def test_atoms_are_released():
+    def atom_count():
+        query = "garbage_collect_atoms, statistics(atoms, N)"
+        return list(Prolog.query(query))[0]["N"]
+
+    before = atom_count()
+    for i in range(1000):
+        list(Prolog.query(f"X = atom_release_test_{i}"))
+    assert atom_count() - before < 100
